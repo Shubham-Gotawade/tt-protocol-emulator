@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """cocotb 2.x RTL + Gate-Level verification suite for Micro-P4 Dual Match-Action ASIC."""
 
+import random
 import sys
 from pathlib import Path
 
@@ -12,11 +13,11 @@ from cocotb.triggers import ClockCycles, RisingEdge
 REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT / "tools"))
 from p4c import compile_text  # noqa: E402
+from sim import ChipSim       # noqa: E402
 
 PROG_DIR = REPO_ROOT / "programs"
 UART_BIT_CYCLES = 521  # 60 MHz / 115200 baud
 
-# ui_in bit positions
 UI_CFG_EN  = 1 << 0
 UI_SCLK    = 1 << 1
 UI_MOSI    = 1 << 2
@@ -30,21 +31,19 @@ def compile_program(name: str) -> bytes:
 
 
 async def reset_chip(dut, ui_idle_high=0):
-    clock = Clock(dut.clk, 16666, unit="ps")  # ~60 MHz
+    clock = Clock(dut.clk, 16666, unit="ps")  # ~60 MHz (even period for cocotb 2.x)
     cocotb.start_soon(clock.start())
     dut.ena.value = 1
     dut.ui_in.value = ui_idle_high
     dut.uio_in.value = 0x0F
     dut.rst_n.value = 0
     await ClockCycles(dut.clk, 12)
-    # Bidir protocol pins [3:0] must be high-Z during reset
     assert (int(dut.uio_oe.value) & 0x0F) == 0, "uio_oe[3:0] must be 0 in reset"
     dut.rst_n.value = 1
     await ClockCycles(dut.clk, 5)
 
 
 async def load_bitstream(dut, blob: bytes, proto_ui_bits: int = 0):
-    """Shift 208-byte bitstream LSB-first into cfg_chain over HOST_CFG_EN/SCLK/MOSI."""
     base = proto_ui_bits & 0xF0
     dut.ui_in.value = base | UI_CFG_EN
     await ClockCycles(dut.clk, 4)
@@ -58,7 +57,6 @@ async def load_bitstream(dut, blob: bytes, proto_ui_bits: int = 0):
             dut.ui_in.value = base | UI_CFG_EN | mosi | UI_SCLK
             await ClockCycles(dut.clk, 4)
 
-    # Hold cfg_en high briefly so init_out latches cleanly into out_reg
     dut.ui_in.value = base | UI_CFG_EN
     await ClockCycles(dut.clk, 6)
     assert (int(dut.uio_oe.value) & 0x0F) == 0, "uio_oe[3:0] must stay 0 during cfg_en"
@@ -67,7 +65,6 @@ async def load_bitstream(dut, blob: bytes, proto_ui_bits: int = 0):
 
 
 async def host_spi_xfer(dut, cmd: int, tx_byte: int = 0, proto_ui_bits: int = 0):
-    """2-byte SPI Mode 0 host transaction: returns (status_byte, rx_byte)."""
     base = proto_ui_bits & 0xF0
     dut.ui_in.value = base | UI_DATA_EN
     await ClockCycles(dut.clk, 5)
@@ -80,7 +77,6 @@ async def host_spi_xfer(dut, cmd: int, tx_byte: int = 0, proto_ui_bits: int = 0)
         mosi = UI_MOSI if bit else 0
         dut.ui_in.value = base | UI_DATA_EN | mosi
         await ClockCycles(dut.clk, 4)
-        # Sample MISO right before/at SCLK rising edge (SPI Mode 0)
         miso = (int(dut.uo_out.value) >> 6) & 1
         rx_word = (rx_word << 1) | miso
         dut.ui_in.value = base | UI_DATA_EN | mosi | UI_SCLK
@@ -116,15 +112,11 @@ async def receive_uart_byte(dut, bit_mask=1, timeout=6000):
 
 
 async def drive_uart_byte(dut, byte_val: int, ui_pin_mask: int = 1 << 4):
-    """Drive 115200-baud 8N1 UART frame onto ENG0_IN0 (ui_in[4])."""
-    # Start bit (0)
     dut.ui_in.value = 0
     await ClockCycles(dut.clk, UART_BIT_CYCLES)
-    # 8 data bits LSB-first
     for i in range(8):
         dut.ui_in.value = ui_pin_mask if ((byte_val >> i) & 1) else 0
         await ClockCycles(dut.clk, UART_BIT_CYCLES)
-    # Stop bit (1)
     dut.ui_in.value = ui_pin_mask
     await ClockCycles(dut.clk, UART_BIT_CYCLES)
 
@@ -136,7 +128,6 @@ async def test_1_reset_and_hot_reload(dut):
     await load_bitstream(dut, compile_program("uart_tx.dsl"))
     assert (int(dut.uo_out.value) & 0x07) == 0b001, "UART TX must idle with out0=1"
 
-    # Pulse reset and reload a completely different protocol (SPI Mode 0)
     dut.rst_n.value = 0
     await ClockCycles(dut.clk, 10)
     assert (int(dut.uio_oe.value) & 0x0F) == 0
@@ -154,9 +145,9 @@ async def test_2_uart_tx(dut):
     await reset_chip(dut)
     await load_bitstream(dut, compile_program("uart_tx.dsl"))
 
-    await host_spi_xfer(dut, cmd=0x01, tx_byte=0x48)  # 'H'
+    await host_spi_xfer(dut, cmd=0x01, tx_byte=0x48)
     b0 = await receive_uart_byte(dut)
-    await host_spi_xfer(dut, cmd=0x01, tx_byte=0x49)  # 'I'
+    await host_spi_xfer(dut, cmd=0x01, tx_byte=0x49)
     b1 = await receive_uart_byte(dut)
 
     assert chr(b0) + chr(b1) == "HI", f"Expected 'HI', got 0x{b0:02x}, 0x{b1:02x}"
@@ -166,18 +157,16 @@ async def test_2_uart_tx(dut):
 @cocotb.test()
 async def test_3_uart_rx_and_glitch_reject(dut):
     """Load uart_rx.dsl, inject short start glitch + valid 0xA5 frame, read back via Host SPI."""
-    rx_idle = 1 << 4  # ENG0_IN0 idle HIGH
+    rx_idle = 1 << 4
     await reset_chip(dut, ui_idle_high=rx_idle)
     await load_bitstream(dut, compile_program("uart_rx.dsl"), proto_ui_bits=rx_idle)
 
-    # Short 20-cycle glitch on RX must be rejected at mid-start-bit sample
     dut.ui_in.value = 0
     await ClockCycles(dut.clk, 20)
     dut.ui_in.value = rx_idle
     await ClockCycles(dut.clk, 400)
     assert ((int(dut.uo_out.value) >> 7) & 1) == 0, "Glitch should not push RX byte"
 
-    # Real 115200-baud UART byte 0xA5
     await drive_uart_byte(dut, 0xA5, ui_pin_mask=rx_idle)
     await ClockCycles(dut.clk, 50)
     assert ((int(dut.uo_out.value) >> 7) & 1) == 1, "HOST_RX_VALID should be 1"
@@ -199,7 +188,6 @@ async def test_4_spi_modes_0_to_3(dut):
     ]
     for fname, cpol, cpha, mosi_b, miso_b in cases:
         await load_bitstream(dut, compile_program(fname))
-        # Drive initial MISO bit onto ENG0_IN0 (ui_in[4])
         miso_bit = (miso_b >> 7) & 1
         proto_bits = (1 << 4) if miso_bit else 0
         await host_spi_xfer(dut, cmd=0x01, tx_byte=mosi_b, proto_ui_bits=proto_bits)
@@ -244,7 +232,6 @@ async def test_5_i2c_master_open_drain(dut):
     ack_on = ack_done = False
 
     for _ in range(7000):
-        # Electrical open-drain safety check on EVERY single clock cycle!
         assert (int(dut.uio_out.value) & 0x03) == 0, "Open-drain violation: uio_out[1:0] drove HIGH!"
         oe = int(dut.uio_oe.value) & 0x03
         msda = 0 if (oe & 1) else 1
@@ -282,8 +269,6 @@ async def test_6_zero_cpu_uart_to_spi_bridge(dut):
     await reset_chip(dut, ui_idle_high=rx_idle)
     await load_bitstream(dut, compile_program("uart_to_spi_bridge.dsl"), proto_ui_bits=rx_idle)
 
-    # Feed UART byte 0x6D into Engine 0 while sampling Engine 1 SPI pins (uo_out[5:3])
-    # Zero host SPI commands issued after config load!
     spi_captured = 0
     spi_bits = 0
     prev_sclk = 0
@@ -306,3 +291,99 @@ async def test_6_zero_cpu_uart_to_spi_bridge(dut):
 
     assert spi_bits == 8 and spi_captured == 0x6D, f"Bridge failed: bits={spi_bits}, got=0x{spi_captured:02x}"
     dut._log.info(f"PASS test_6_zero_cpu_uart_to_spi_bridge: UART(0x6D) -> Token FIFO -> SPI(0x{spi_captured:02x})")
+
+
+@cocotb.test()
+async def test_7_priority_and_lockstep_fuzz(dut):
+    """Prove lowest-index rule priority tiebreak + seeded random SPI fuzzing vs golden model."""
+    await reset_chip(dut)
+
+    prio_dsl = """
+engine 0:
+  config init_out = 0
+  state IDLE:
+    on tx_valid & tmr_zero -> out0=1, shift=load_tx, goto DONE
+    on tx_valid            -> out0=0, shift=load_tx, goto DONE
+  state DONE:
+    on always -> goto DONE
+"""
+    _, blob = compile_text(prio_dsl, "prio_tie.dsl")
+    await load_bitstream(dut, blob)
+    await host_spi_xfer(dut, cmd=0x01, tx_byte=0x55)
+    await ClockCycles(dut.clk, 10)
+    assert (int(dut.uo_out.value) & 1) == 1, "Priority encoder failed: rule 0 must beat rule 1"
+
+    rng = random.Random(20261229)
+    eng_spi, spi_blob = compile_text((PROG_DIR / "spi_mode0.dsl").read_text(), "spi_mode0.dsl")
+    await load_bitstream(dut, spi_blob)
+    gsim = ChipSim(eng_spi)
+
+    for _ in range(16):
+        mosi_b = rng.randrange(0, 256)
+        miso_b = rng.randrange(0, 256)
+
+        gsim.push_host_tx(mosi_b)
+        g_psclk, g_sin, g_idx = 0, 0, 7
+        g_miso = (miso_b >> 7) & 1
+        for _ in range(300):
+            gm, gs, gcs = gsim.eng[0].out
+            if gcs == 0:
+                if g_psclk == 0 and gs == 1:
+                    g_sin = ((g_sin << 1) | gm) & 0xFF
+                elif g_psclk == 1 and gs == 0:
+                    g_idx = max(0, g_idx - 1)
+                    g_miso = (miso_b >> g_idx) & 1
+            g_psclk = gs
+            gsim.tick(eng0_pins=(g_miso, 0, 1, 1))
+        g_rx = gsim.pop_host_rx()
+        assert g_sin == mosi_b and g_rx == miso_b
+
+        miso_bit = (miso_b >> 7) & 1
+        await host_spi_xfer(dut, cmd=0x01, tx_byte=mosi_b, proto_ui_bits=(1 << 4) if miso_bit else 0)
+        psclk, sin, idx = 0, 0, 7
+        for _ in range(280):
+            uo = int(dut.uo_out.value)
+            m, s, cs = (uo >> 0) & 1, (uo >> 1) & 1, (uo >> 2) & 1
+            if cs == 0:
+                if psclk == 0 and s == 1:
+                    sin = ((sin << 1) | m) & 0xFF
+                elif psclk == 1 and s == 0:
+                    idx = max(0, idx - 1)
+                    miso_bit = (miso_b >> idx) & 1
+            psclk = s
+            dut.ui_in.value = (1 << 4) if miso_bit else 0
+            await RisingEdge(dut.clk)
+        _, rx_got = await host_spi_xfer(dut, cmd=0x02, tx_byte=0x00)
+        assert sin == g_sin and rx_got == g_rx
+
+    dut._log.info("PASS test_7_priority_and_lockstep_fuzz (priority + 16 random SPI frames)")
+
+
+@cocotb.test()
+async def test_8_ws2812b_pulse_width(dut):
+    """Post-silicon generality demo: WS2812B 800 kHz pulse-width protocol (0 RTL edits)."""
+    await reset_chip(dut)
+    await load_bitstream(dut, compile_program("ws2812b.dsl"))
+    high_runs = []
+    cur_high = 0
+    async def pulse_sampler():
+        nonlocal cur_high
+        for _ in range(1100):
+            p = int(dut.uo_out.value) & 1
+            if p == 1:
+                cur_high += 1
+            elif cur_high > 0:
+                high_runs.append(cur_high)
+                cur_high = 0
+            await RisingEdge(dut.clk)
+
+    sampler = cocotb.start_soon(pulse_sampler())
+    await host_spi_xfer(dut, cmd=0x01, tx_byte=0xB4)
+    await ClockCycles(dut.clk, 750)
+    sampler.cancel()
+
+    decoded = 0
+    for h in high_runs:
+        decoded = (decoded << 1) | (1 if h > 35 else 0)
+    assert high_runs == [48, 24, 48, 48, 24, 48, 24, 24] and decoded == 0xB4, f"WS2812B mismatch: runs={high_runs}, got=0x{decoded:02x}"
+    dut._log.info(f"PASS test_8_ws2812b_pulse_width: 0x{decoded:02x} (high pulse cycles={high_runs})")

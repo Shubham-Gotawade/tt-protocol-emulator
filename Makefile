@@ -1,5 +1,5 @@
 # Unified Verification Makefile — Micro-P4 Dual Match-Action ASIC
-.PHONY: selftest lint test gls
+.PHONY: selftest lint test formal mutate gls verify_all
 
 selftest:
 	python3 tools/selftest.py
@@ -10,5 +10,13 @@ lint:
 test: selftest lint
 	$(MAKE) -C test -B
 
+formal:
+	python3 tools/run_formal.py
+
+mutate:
+	python3 tools/mutate.py
+
 gls:
 	PDK_ROOT=$${PDK_ROOT:-/foss/pdks} $(MAKE) -C test -B GATES=yes
+
+verify_all: test formal mutate

@@ -5,19 +5,19 @@
 SIM ?= icarus
 FST ?= -fst # Use more efficient FST format
 TOPLEVEL_LANG ?= verilog
-SRC_DIR = $(CURDIR)/../src
+SRC_DIR ?= $(CURDIR)/../src
 PROJECT_SOURCES = sync_fifo.v ma_engine.v project.v
 
 ifneq ($(GATES),yes)
 
 # RTL simulation:
-SIM_BUILD                               = sim_build/rtl
+SIM_BUILD                               ?= sim_build/rtl
 VERILOG_SOURCES += $(addprefix $(SRC_DIR)/,$(PROJECT_SOURCES))
 
 else
 
 # Gate level simulation:
-SIM_BUILD                               = sim_build/gl
+SIM_BUILD                               ?= sim_build/gl
 COMPILE_ARGS    += -DGL_TEST
 COMPILE_ARGS    += -DFUNCTIONAL
 COMPILE_ARGS    += -DSIM
