@@ -1,0 +1,14 @@
+# Unified Verification Makefile — Micro-P4 Dual Match-Action ASIC
+.PHONY: selftest lint test gls
+
+selftest:
+	python3 tools/selftest.py
+
+lint:
+	verilator --lint-only -Wall --top-module tt_um_shubham_gotawade_proto src/sync_fifo.v src/ma_engine.v src/project.v
+
+test: selftest lint
+	$(MAKE) -C test -B
+
+gls:
+	PDK_ROOT=$${PDK_ROOT:-/foss/pdks} $(MAKE) -C test -B GATES=yes
