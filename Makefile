@@ -17,6 +17,6 @@ mutate:
 	python3 tools/mutate.py
 
 gls:
-	PDK_ROOT=$${PDK_ROOT:-/foss/pdks} $(MAKE) -C test -B GATES=yes
+	PDK_ROOT=$${PDK_ROOT:-/foss/pdks} $(MAKE) -C test -B GATES=yes PDK=ihp-sg13cmos5l
 
 verify_all: test formal mutate
