@@ -1,9 +1,11 @@
 # AI Assistance Log
 
-Transparent disclosure for the Jane Street x Tiny Tapeout Protocol Emulator ASIC competition.
+Transparent disclosure of AI-assisted workflows and independent human verification for the **Jane Street × Tiny Tapeout Protocol Emulator ASIC Competition**.
 
-| Date | Stage | AI Role | Independent Verification & Ownership |
+| Date | Stage | AI Contribution | Independent Verification, Debugging & Ownership |
 |---|---|---|---|
-| 2026-12-29 | Stage 1 | Diagnosed CI Pages 404 and missing pinout failures; drafted Dual-Engine 48-bit rule spec, pinout, and docs scaffold | Audited baseline repo/CI logs, enabled GitHub Pages, verified architecture constraints and pin mapping |
-| 2026-12-29 | Stage 2 | Drafted `tools/p4c.py` DSL compiler, static safety checker, `tools/sim.py` golden simulator, and initial `.dsl` protocol suite | Executed `tools/selftest.py` locally, verified all 4 protocol + safety suites |
-| 2026-12-29 | Stage 3 | Authored modular synthesizable RTL (`src/sync_fifo.v`, `src/ma_engine.v`, `src/project.v`), `test/test.py` cocotb suite, and unified `Makefile` | Executed Verilator `-Wall` lint, `cocotb` RTL verification, GitHub Actions `8x4` CMOS5L hardening, and `GATES=yes` GLS |
+| 2026-12-29 | **v0.5 Baseline Spec & CI** | Diagnosed GitHub Pages 404 and missing pinout checks; drafted initial 2-engine 48-bit match-action spec and DSL grammar | Audited CI logs, enabled GitHub Pages, verified Tiny Tapeout `8x4` tile constraints and 24-pin mapping |
+| 2026-12-29 | **v0.5 RTL & Compiler** | Drafted `sync_fifo.v`, `ma_engine.v`, `project.v`, `tools/p4c.py`, `tools/sim.py`, and initial 8-test `cocotb` suite | Fixed Verilator lint warnings, `test/Makefile` pathing, and cocotb 2.x even clock period (`16666 ps`); verified `8/8` RTL tests, `4/4` SymbiYosys checks, `10/10` mutations |
+| 2026-12-30 | **v0.5 GDS Signoff & Local GLS** | Wrote PPA metric extraction helper; diagnosed `PDK=ihp-sg13g2` container env override causing unresolved `sg13cmos5l_*` cells in local GLS | Pulled Run `#4` artifacts (`18.53%` util, `+7.08 ns` slow-corner slack, `0` DRC/LVS/Antenna), pinned `PDK=ihp-sg13cmos5l` in `Makefile`, ran local `8/8` Post-PnR `GATES=yes` GLS (`155.73 s`), tagged `v0.5-baseline-gls` |
+| 2026-12-30 | **v1.0 Quad Silicon Upgrade** | Co-designed 4-engine 56-bit rule ISA, `wire_codec.v` (CRC-5/8/15/16/32 + stuffer + NRZI/Manchester), `pin_trace.v`, `pin_oe_mask` guard, and stretch `.dsl` protocols (10BASE-T, USB LS, 1-Wire, CAN 2.0A, Quad concurrent) | Caught and fixed `pin_trace.v` 1-cycle post-trigger off-by-one (`post_cnt 31->30`) via `tb_step5a.v`; verified `Verilator -Wall` (`0` warnings) and `13/13` `cocotb` RTL tests (`16.89 s`); triggered cloud Run `#5` `8x4` GDS hardening |
+| 2026-12-30 | **v1.0 Formal, Mutation & Bring-Up Kit** | Upgraded formal harnesses (`fv_sync_fifo`, `fv_ma_engine`, `fv_wire_codec`, `fv_pin_trace`), 20-mutant suite (`tools/mutate.py`), and RP2350 MicroPython runner (`host/tt_runner.py`) | Resolved Yosys hierarchical-reference error by refactoring `fv_sync_fifo`/`fv_pin_trace` to black-box shadow models + `abc pdr`; fixed `M03_fifo_no_pop_cnt` test vacuity gap in `test_2_uart_tx` by adding a 400-cycle post-frame idle assertion; verified **`8/8` SymbiYosys** (`11.8 s`) and **`20/20` (`100.0%`) mutation kill score** |
