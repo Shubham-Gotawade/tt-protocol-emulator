@@ -1,0 +1,106 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 430" width="1120" height="430">
+  <defs>
+    <style>
+      .bg { fill: #0d1117; }
+      .title { fill: #f1f5f9; font: 700 17px system-ui, -apple-system, Segoe UI, sans-serif; }
+      .sub { fill: #94a3b8; font: 500 11.5px ui-monospace, Menlo, Consolas, monospace; }
+      .sec { fill: #e2e8f0; font: 700 12.5px system-ui, -apple-system, Segoe UI, sans-serif; }
+      .btxt { fill: #080c12; font: 700 11px ui-monospace, Menlo, Consolas, monospace; text-anchor: middle; }
+      .bsub { fill: #080c12; font: 600 9.5px ui-monospace, Menlo, Consolas, monospace; text-anchor: middle; }
+      .idx { fill: #94a3b8; font: 500 10px ui-monospace, Menlo, Consolas, monospace; text-anchor: middle; }
+      .note { fill: #cbd5e1; font: 500 11px ui-monospace, Menlo, Consolas, monospace; }
+      .card { fill: #141b26; stroke: #283344; stroke-width: 1.2; rx: 7; }
+    </style>
+  </defs>
+
+  <rect class="bg" x="0" y="0" width="1120" height="430" rx="12"/>
+  <text class="title" x="28" y="34">Frozen 56-Bit Parallel Rule Word &amp; 3,968-Bit (496-Byte) Serial Bitstream</text>
+  <text class="sub" x="28" y="53">64 rules evaluated simultaneously every 60 MHz clock cycle (4 engines &#xD7; 16 rules, deterministic lowest-index priority)</text>
+
+  <!-- SECTION 1: 56-BIT RULE WORD -->
+  <text class="sec" x="28" y="84">1. Single 56-Bit Rule Word (7 Bytes Little-Endian, MSB &#x2192; LSB)</text>
+
+  <!-- Bitfield Rectangles: total width = 1064px (x=28..1092), 19px per bit -->
+  <!-- bit 55: stuff (1b = 26px) -->
+  <rect x="28" y="96" width="38" height="48" rx="4" fill="#f43f5e"/>
+  <text class="btxt" x="47" y="117">STF</text><text class="bsub" x="47" y="132">55</text>
+  <!-- 54:53 flag_op (2b) -->
+  <rect x="68" y="96" width="52" height="48" rx="4" fill="#fb7185"/>
+  <text class="btxt" x="94" y="117">FLAG</text><text class="bsub" x="94" y="132">54:53</text>
+  <!-- 52:51 wire_op (2b) -->
+  <rect x="122" y="96" width="56" height="48" rx="4" fill="#f59e0b"/>
+  <text class="btxt" x="150" y="117">WIRE</text><text class="bsub" x="150" y="132">52:51</text>
+  <!-- 50:49 pin_sel (2b) -->
+  <rect x="180" y="96" width="54" height="48" rx="4" fill="#fbbf24"/>
+  <text class="btxt" x="207" y="117">PIN</text><text class="bsub" x="207" y="132">50:49</text>
+  <!-- 48:46 shift_op (3b) -->
+  <rect x="236" y="96" width="68" height="48" rx="4" fill="#34d399"/>
+  <text class="btxt" x="270" y="117">SHIFT</text><text class="bsub" x="270" y="132">48:46</text>
+  <!-- 45:44 cnt_op (2b) -->
+  <rect x="306" y="96" width="52" height="48" rx="4" fill="#2dd4bf"/>
+  <text class="btxt" x="332" y="117">CNT</text><text class="bsub" x="332" y="132">45:44</text>
+  <!-- 43:42 tmr_op (2b) -->
+  <rect x="360" y="96" width="52" height="48" rx="4" fill="#22d3ee"/>
+  <text class="btxt" x="386" y="117">TMR</text><text class="bsub" x="386" y="132">43:42</text>
+  <!-- 41:38 oe1/oe0 (4b) -->
+  <rect x="414" y="96" width="76" height="48" rx="4" fill="#60a5fa"/>
+  <text class="btxt" x="452" y="117">OE1 / OE0</text><text class="bsub" x="452" y="132">41:38</text>
+  <!-- 37:32 out2/1/0 (6b) -->
+  <rect x="492" y="96" width="96" height="48" rx="4" fill="#38bdf8"/>
+  <text class="btxt" x="540" y="117">OUT2 / 1 / 0</text><text class="bsub" x="540" y="132">37:32</text>
+  <!-- 31:28 next_state (4b) -->
+  <rect x="590" y="96" width="76" height="48" rx="4" fill="#818cf8"/>
+  <text class="btxt" x="628" y="117">NEXT_ST</text><text class="bsub" x="628" y="132">31:28</text>
+  <!-- 27:14 mask (14b) -->
+  <rect x="668" y="96" width="210" height="48" rx="4" fill="#a78bfa"/>
+  <text class="btxt" x="773" y="117">EVENT MASK [13:0]</text><text class="bsub" x="773" y="132">bits 27:14 (don't-care = 0)</text>
+  <!-- 13:0 match (14b) -->
+  <rect x="880" y="96" width="212" height="48" rx="4" fill="#c084fc"/>
+  <text class="btxt" x="986" y="117">EVENT MATCH [13:0]</text><text class="bsub" x="986" y="132">bits 13:0 (fires iff eq)</text>
+
+  <!-- Event Vector Breakdown Box -->
+  <rect class="card" x="28" y="160" width="1064" height="58"/>
+  <text class="note" x="44" y="182" fill="#c4b5fd">14-Bit Live Event Vector (matched in parallel across all 16 rules every clock cycle):</text>
+  <text class="note" x="44" y="203">[13] codec_ev  |  [12] flag_in  |  [11] valid  |  [10] pin_fall  |  [9] pin_rise  |  [8] pin_lvl  |  [7] shift_bit  |  [6] tx_valid  |  [5] cnt_zero  |  [4] tmr_zero  |  [3:0] state</text>
+
+  <!-- SECTION 2: 496-BYTE SERIAL BITSTREAM MAP -->
+  <text class="sec" x="28" y="252">2. 496-Byte (3,968-Bit) Serial Configuration Chain (Shifted LSB-First when HOST_CFG_EN = 1)</text>
+
+  <!-- Proportional memory bar (total width = 1064px) -->
+  <rect x="28" y="266" width="234" height="46" rx="4" fill="#38bdf8"/>
+  <text class="btxt" x="145" y="286">ENGINE 0 (120 B)</text><text class="bsub" x="145" y="302">Bytes 0..119 (16&#xD7;7B + 8B hdr)</text>
+
+  <rect x="266" y="266" width="234" height="46" rx="4" fill="#818cf8"/>
+  <text class="btxt" x="383" y="286">ENGINE 1 (120 B)</text><text class="bsub" x="383" y="302">Bytes 120..239</text>
+
+  <rect x="504" y="266" width="234" height="46" rx="4" fill="#34d399"/>
+  <text class="btxt" x="621" y="286">ENGINE 2 (120 B)</text><text class="bsub" x="621" y="302">Bytes 240..359</text>
+
+  <rect x="742" y="266" width="234" height="46" rx="4" fill="#2dd4bf"/>
+  <text class="btxt" x="859" y="286">ENGINE 3 (120 B)</text><text class="bsub" x="859" y="302">Bytes 360..479</text>
+
+  <rect x="980" y="266" width="38" height="46" rx="4" fill="#f59e0b"/>
+  <text class="btxt" x="999" y="286">WC0</text><text class="bsub" x="999" y="302">6 B</text>
+
+  <rect x="1021" y="266" width="38" height="46" rx="4" fill="#fb923c"/>
+  <text class="btxt" x="1040" y="286">WC1</text><text class="bsub" x="1040" y="302">6 B</text>
+
+  <rect x="1062" y="266" width="30" height="46" rx="4" fill="#f43f5e"/>
+  <text class="btxt" x="1077" y="286">GLB</text><text class="bsub" x="1077" y="302">4 B</text>
+
+  <!-- Bottom detail cards -->
+  <rect class="card" x="28" y="328" width="344" height="80"/>
+  <text class="sec" x="44" y="350" fill="#7dd3fc">Per-Engine 8-Byte Header</text>
+  <text class="note" x="44" y="370">tmr_a[15:0] · tmr_b[15:0] · tmr_c[15:0]</text>
+  <text class="note" x="44" y="390">cfg0 (en, dir, fifos, od, pp) · cfg1 (init, sel)</text>
+
+  <rect class="card" x="388" y="328" width="344" height="80"/>
+  <text class="sec" x="404" y="350" fill="#fcd34d">Per-Codec 6-Byte Config (WC0 / WC1)</text>
+  <text class="note" x="404" y="370">crc_poly[31:0] · wsel[2:0] (5/8/15/16/32)</text>
+  <text class="note" x="404" y="390">lsb, init1, xor_out, stuff[1:0], line[1:0], en</text>
+
+  <rect class="card" x="748" y="328" width="344" height="80"/>
+  <text class="sec" x="764" y="350" fill="#fda4af">4-Byte Global Safety Config</text>
+  <text class="note" x="764" y="370">Byte 492: pin_oe_mask[7:0] (HW OE guard)</text>
+  <text class="note" x="764" y="390">Byte 493[0]: trace_src (0=uio_in, 1=uio_oe)</text>
+</svg>
