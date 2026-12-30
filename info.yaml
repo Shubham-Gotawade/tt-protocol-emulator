@@ -1,9 +1,9 @@
 # Tiny Tapeout project information
 project:
-  title:        "Match-Action Protocol Emulator ASIC"
+  title:        "Micro-P4 Quad Protocol Emulator ASIC"
   author:       "Shubham Gotawade"
   discord:      ""
-  description:  "Dual parallel match-action reactive wire engine ASIC for post-silicon serial protocols (IHP 130nm CMOS5L)"
+  description:  "Quad parallel match-action reactive wire engine ASIC with streaming CRC/NRZI/Manchester and triggered pin-trace (IHP 130nm CMOS5L)"
   language:     "Verilog"
   clock_hz:     60000000
 
@@ -12,6 +12,8 @@ project:
 
   source_files:
     - "sync_fifo.v"
+    - "wire_codec.v"
+    - "pin_trace.v"
     - "ma_engine.v"
     - "project.v"
 
@@ -27,24 +29,24 @@ pinout:
   ui[7]: "ENG1_IN1"
 
   # Outputs
-  uo[0]: "ENG0_OUT0"
-  uo[1]: "ENG0_OUT1"
-  uo[2]: "ENG0_OUT2"
-  uo[3]: "ENG1_OUT0"
-  uo[4]: "ENG1_OUT1"
-  uo[5]: "ENG1_OUT2"
+  uo[0]: "ENG0_OUT0 (TX/MOSI/TX+/D-)"
+  uo[1]: "ENG0_OUT1 (SCLK/TX-/D+)"
+  uo[2]: "ENG0_OUT2 (CS_n/SE0/TP_IDL)"
+  uo[3]: "ENG1_OUT0 (TX/MOSI/TX+/D-)"
+  uo[4]: "ENG1_OUT1 (SCLK/TX-/D+)"
+  uo[5]: "ENG1_OUT2 (CS_n/SE0/TP_IDL)"
   uo[6]: "HOST_MISO"
   uo[7]: "HOST_RX_VALID"
 
-  # Bidirectional pins
-  uio[0]: "ENG0_BIDIR0"
-  uio[1]: "ENG0_BIDIR1"
+  # Bidirectional pins (open-drain interlocked or masked push-pull)
+  uio[0]: "ENG0_BIDIR0 (SDA/1-Wire)"
+  uio[1]: "ENG0_BIDIR1 (SCL)"
   uio[2]: "ENG1_BIDIR0"
   uio[3]: "ENG1_BIDIR1"
-  uio[4]: "HOST_TX_READY"
-  uio[5]: "TOKEN_FIFO_NZ"
-  uio[6]: "ENG0_ACTIVE"
-  uio[7]: "ENG1_ACTIVE"
+  uio[4]: "ENG2_BIDIR0"
+  uio[5]: "ENG2_BIDIR1"
+  uio[6]: "ENG3_BIDIR0"
+  uio[7]: "ENG3_BIDIR1"
 
 # Do not change!
 yaml_version: 6

@@ -1,11 +1,12 @@
-# Unified Verification Makefile — Micro-P4 Dual Match-Action ASIC
+# Unified Verification Makefile — Micro-P4 v1.0 Quad Match-Action ASIC
 .PHONY: selftest lint test formal mutate gls verify_all
 
 selftest:
 	python3 tools/selftest.py
 
 lint:
-	verilator --lint-only -Wall --top-module tt_um_shubham_gotawade_proto src/sync_fifo.v src/ma_engine.v src/project.v
+	verilator --lint-only -Wall --top-module tt_um_shubham_gotawade_proto \
+		src/sync_fifo.v src/wire_codec.v src/pin_trace.v src/ma_engine.v src/project.v
 
 test: selftest lint
 	$(MAKE) -C test -B

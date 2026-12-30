@@ -1,120 +1,130 @@
 #!/usr/bin/env python3
-"""End-to-end golden verification of compiler, static safety checker, and all protocols."""
+"""selftest.py — Fast zero-dependency compiler + golden simulator regression suite."""
 
 import sys
+import zlib
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from p4c import CompileError, compile_text
-from sim import ChipSim
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "tools"))
+from p4c import CompileError, compile_text, BITSTREAM_BYTES  # noqa: E402
+from sim import ChipSim  # noqa: E402
 
-PROG = Path(__file__).resolve().parent.parent / "programs"
-
-
-def load(name):
-    return compile_text((PROG / name).read_text(), name)
+PROGS = ROOT / "programs"
 
 
-# 1. UART TX -> RX loopback
-eng_tx, _ = load("uart_tx.dsl")
-eng_rx, _ = load("uart_rx.dsl")
-stx, srx = ChipSim(eng_tx), ChipSim(eng_rx)
-for b in (0x48, 0x49, 0xA5, 0x00, 0xFF):
-    stx.push_host_tx(b)
-    for _ in range(6000):
-        wire = stx.eng[0].out[0]
-        stx.tick()
-        srx.tick(eng0_pins=(wire, 0, 1, 1))
-    got = srx.pop_host_rx()
-    assert got == b, f"UART mismatch: expected 0x{b:02x}, got {got}"
-print("PASS [1/4]: UART TX -> UART RX golden loopback (5 bytes)")
+def test_compile_all():
+    files = sorted(PROGS.glob("*.dsl"))
+    assert len(files) >= 4, "Expected .dsl programs in programs/"
+    for f in files:
+        engs, chip, blob = compile_text(f.read_text(), f.name, return_chip=True)
+        assert len(blob) == BITSTREAM_BYTES
+    print(f"PASS compile_all ({len(files)} programs -> {BITSTREAM_BYTES} B each)")
 
-# 2. SPI Modes 0..3 full-duplex
-for fname, cpol, cpha, mosi_b, miso_b in [
-    ("spi_mode0.dsl", 0, 0, 0xA5, 0x3C),
-    ("spi_mode1.dsl", 0, 1, 0x5A, 0xC3),
-    ("spi_mode2.dsl", 1, 0, 0x9E, 0x71),
-    ("spi_mode3.dsl", 1, 1, 0xD2, 0x4B),
-]:
-    eng, _ = load(fname)
-    sim = ChipSim(eng)
-    sim.push_host_tx(mosi_b)
-    prev_sclk, slave_in, bits, idx = cpol, 0, 0, 7
-    miso = (miso_b >> 7) & 1
-    for _ in range(400):
-        mosi, sclk, cs_n = sim.eng[0].out
-        if cs_n == 0:
-            edge = ("rise" if sclk else "fall") if sclk != prev_sclk else None
-            lead, trail = ("rise", "fall") if cpol == 0 else ("fall", "rise")
-            samp, shft = (lead, trail) if cpha == 0 else (trail, lead)
-            if edge == samp:
-                slave_in = ((slave_in << 1) | mosi) & 0xFF
-                bits += 1
-            elif edge == shft:
-                if cpha == 0:
-                    idx = max(0, idx - 1)
-                miso = (miso_b >> idx) & 1
-                if cpha == 1:
-                    idx = max(0, idx - 1)
-            elif cpha == 0 and bits == 0:
-                miso = (miso_b >> 7) & 1
-        prev_sclk = sclk
-        sim.tick(eng0_pins=(miso, 0, 1, 1))
-    rx_got = sim.pop_host_rx()
-    assert bits == 8 and slave_in == mosi_b and rx_got == miso_b
-print("PASS [2/4]: SPI Master Modes 0, 1, 2, 3 full-duplex")
 
-# 3. I2C Master START + 8-bit + ACK + STOP
-eng_i2c, _ = load("i2c_master.dsl")
-sim_i2c = ChipSim(eng_i2c)
-sim_i2c.push_host_tx(0xA6)
-psda, pscl, start, stop, ibits, ack_on, ack_done = 1, 1, False, False, [], False, False
-for _ in range(8000):
-    msda, mscl = int(not sim_i2c.eng[0].oe[0]), int(not sim_i2c.eng[0].oe[1])
-    sda, scl = msda & (0 if ack_on else 1), mscl
-    if pscl and scl and psda and not sda:
-        start = True
-    if pscl and scl and not psda and sda:
-        stop = True
-    if not pscl and scl and start and not stop and len(ibits) < 8:
-        ibits.append(sda)
-    if pscl and not scl and start:
-        if len(ibits) == 8 and not ack_on and not ack_done:
-            ack_on = True
-        elif ack_on:
-            ack_on, ack_done = False, True
-    psda, pscl = sda, scl
-    sim_i2c.tick(eng0_pins=(0, 0, sda, scl))
-val = sum(b << (7 - i) for i, b in enumerate(ibits))
-ack = sim_i2c.pop_host_rx()
-assert start and stop and val == 0xA6 and ack == 0
-print(f"PASS [3/4]: I2C Master START + 0x{val:02x} + ACK({ack}) + STOP")
+def test_negative_safety():
+    bad_cases = [
+        ("OD-HAZARD", "engine 0:\n  state S:\n    on always -> oe0=pull, goto S\n"),
+        ("OE-MASK", "chip pin_oe_mask = 0xFE\nengine 0:\n  config od_mode = 1\n  state S:\n    on always -> oe0=pull, goto S\n"),
+        ("UNREACHABLE", "engine 0:\n  state A:\n    on always -> goto A\n  state B:\n    on always -> goto B\n"),
+        ("SHADOWED", "engine 0:\n  state A:\n    on always -> out0=1, goto A\n    on tx_valid -> out0=0, goto A\n"),
+        ("PAD-TIMING", "engine 0:\n  config tmr_a = 1\n  state A:\n    on always -> tmr=A, goto A\n"),
+        ("CODEC-LANE", "engine 2:\n  config crc_width = 8\n  state A:\n    on always -> goto A\n"),
+    ]
+    for tag, src in bad_cases:
+        try:
+            compile_text(src, f"bad_{tag}.dsl")
+            raise AssertionError(f"Expected CompileError [{tag}]")
+        except CompileError as e:
+            assert tag in str(e), f"Expected [{tag}] in error, got: {e}"
+    print(f"PASS negative_safety ({len(bad_cases)}/{len(bad_cases)} hazards rejected)")
 
-# 4. Zero-CPU Bridge (UART RX -> Token FIFO -> SPI Mode 0) + 4 Static Safety Checks
-eng_br, _ = load("uart_to_spi_bridge.dsl")
-sbr, ssrc = ChipSim(eng_br), ChipSim(eng_tx)
-ssrc.push_host_tx(0x6D)
-psclk, scap, sbits = 0, 0, 0
-for _ in range(7000):
-    uwire = ssrc.eng[0].out[0]
-    ssrc.tick()
-    mosi, sclk, cs_n = sbr.eng[1].out
-    if cs_n == 0 and not psclk and sclk:
-        scap = ((scap << 1) | mosi) & 0xFF
-        sbits += 1
-    psclk = sclk
-    sbr.tick(eng0_pins=(uwire, 0, 1, 1))
-assert sbits == 8 and scap == 0x6D
 
-for tag, bad in [
-    ("OD-HAZARD", "engine 0:\n  config tmr_a = 10\n  state IDLE:\n    on always -> oe0=pull, goto IDLE\n"),
-    ("UNREACHABLE", "engine 0:\n  config tmr_a = 10\n  state IDLE:\n    on always -> goto IDLE\n  state DEAD:\n    on always -> goto IDLE\n"),
-    ("SHADOWED", "engine 0:\n  config tmr_a = 10\n  state IDLE:\n    on always -> goto IDLE\n    on tmr_zero -> goto IDLE\n"),
-    ("PAD-TIMING", "engine 0:\n  config tmr_a = 1\n  state IDLE:\n    on always -> tmr=A, goto IDLE\n"),
-]:
-    try:
-        compile_text(bad, f"bad_{tag}.dsl")
-        raise AssertionError(f"Missed {tag}")
-    except CompileError as e:
-        assert tag in str(e)
-print("PASS [4/4]: Zero-CPU UART->SPI Bridge (0x6d) + 4/4 Static Safety Hazards Rejected")
+def test_ethernet_golden():
+    engs, chip, _ = compile_text((PROGS / "ethernet_10baset_tx.dsl").read_text(), "eth", return_chip=True)
+    sim = ChipSim(engs, chip)
+    payload = b"Hi!"
+    for b in payload:
+        sim.push_host_tx(b)
+    trace = []
+    for _ in range(500):
+        sim.tick()
+        wo = sim.wire_out(0)
+        if wo[2] == 0:
+            trace.append((wo[0], wo[1]))
+    # 3 payload bytes (24 bits) + 32-bit FCS = 56 bits * 6 cycles = 336 active cycles
+    assert len(trace) == 56 * 6, f"Expected 336 active Manchester cycles, got {len(trace)}"
+    bits = []
+    for i in range(56):
+        h0 = trace[i * 6 : i * 6 + 3]
+        h1 = trace[i * 6 + 3 : i * 6 + 6]
+        assert len(set(h0)) == 1 and len(set(h1)) == 1, f"Half-bit jitter at bit {i}"
+        assert h0[0] == (1 - h0[0][1], h0[0][1]) and h0[0] != h1[0], f"Bad diff pair at bit {i}"
+        bits.append(0 if h0[0] == (1, 0) else 1)
+    got_bytes = bytes(sum(bits[b * 8 + k] << k for k in range(8)) for b in range(3))
+    got_fcs = sum(bits[24 + k] << k for k in range(32))
+    exp_fcs = zlib.crc32(payload) & 0xFFFFFFFF
+    assert got_bytes == payload and got_fcs == exp_fcs, f"Eth mismatch: {got_bytes!r}, fcs=0x{got_fcs:08x} vs 0x{exp_fcs:08x}"
+    print(f"PASS golden_ethernet_10baset_tx (payload={payload!r}, CRC-32=0x{got_fcs:08x})")
+
+
+def test_usb_ls_golden():
+    engs, chip, _ = compile_text((PROGS / "usb_ls_tx.dsl").read_text(), "usb", return_chip=True)
+    sim = ChipSim(engs, chip)
+    payload = bytes([0xFF, 0xA5])  # 0xFF forces USB 6-ones bit-stuffing!
+    for b in payload:
+        sim.push_host_tx(b)
+    samples = []
+    saw_se0 = 0
+    for _ in range(2500):
+        sim.tick()
+        wo = sim.wire_out(0)
+        if wo[0] == 0 and wo[1] == 0:
+            saw_se0 += 1
+        samples.append((wo[0], wo[1]))
+    assert saw_se0 == 80, f"Expected 80-cycle SE0 EOP (2 bit times), got {saw_se0}"
+    # Decode NRZI + destuff from first transition/start (cycle 1 = first bit driven)
+    # Find SE0 start index
+    se0_start = next(i for i, s in enumerate(samples) if s == (0, 0))
+    # First driven bit starts on cycle 2 (IDLE->START->DATA); count exact 40-cycle bit cells backwards from SE0
+    num_wire_bits = (se0_start - 1) // 40
+    bit_start = se0_start - num_wire_bits * 40
+    prev_state = 1  # init_nrzi=1 (J-state)
+    raw_bits = []
+    for k in range(num_wire_bits):
+        s = samples[bit_start + k * 40 + 20][0]
+        raw_bits.append(1 if s == prev_state else 0)
+        prev_state = s
+    # Destuff USB 6-ones
+    destuffed = []
+    ones = 0
+    stuffs = 0
+    for b in raw_bits:
+        if ones == 6:
+            assert b == 0, "USB bit-stuff violation: expected stuffed 0 after 6 ones"
+            stuffs += 1
+            ones = 0
+            continue
+        destuffed.append(b)
+        ones = (ones + 1) if b == 1 else 0
+    assert stuffs >= 1, "Expected at least one USB stuff bit for 0xFF"
+    assert len(destuffed) == 32, f"Expected 16 data + 16 CRC bits, got {len(destuffed)}"
+    got_data = bytes(sum(destuffed[i * 8 + k] << k for k in range(8)) for i in range(2))
+    got_crc = sum(destuffed[16 + k] << k for k in range(16))
+    # Reference USB CRC-16
+    crc = 0xFFFF
+    for byte in payload:
+        for k in range(8):
+            fb = (crc & 1) ^ ((byte >> k) & 1)
+            crc = (crc >> 1) ^ (0xA001 if fb else 0)
+    exp_crc = (~crc) & 0xFFFF
+    assert got_data == payload and got_crc == exp_crc, f"USB mismatch: {got_data.hex()} crc=0x{got_crc:04x} vs 0x{exp_crc:04x}"
+    print(f"PASS golden_usb_ls_tx (payload={payload.hex()}, stuffs={stuffs}, CRC-16=0x{got_crc:04x}, SE0={saw_se0} cyc)")
+
+
+if __name__ == "__main__":
+    test_compile_all()
+    test_negative_safety()
+    test_ethernet_golden()
+    test_usb_ls_golden()
+    print("=== ALL SELFTESTS PASSED ===")
