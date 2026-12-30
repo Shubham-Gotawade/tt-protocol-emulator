@@ -107,5 +107,5 @@ Shifted LSB-first via `HOST_CFG_EN=1`, `HOST_SCLK`, `HOST_MOSI`:
 | Milestone | Stdcell Util | Stdcell Count | Slow Corner (`1.08V, 125C`) Setup Slack / Fmax | Fast Corner (`1.32V, -40C`) Hold Slack | DRC / LVS / Ant | Post-PnR GLS (`GATES=yes`) |
 |---|---|---|---|---|---|---|
 | **v0.5 Baseline** (2 engines, Run `#4`, tag `v0.5-baseline-gls`) | **18.53%** | 10,921 | **+7.08 ns** (`77.40 MHz`) | **+0.103 ns** | **0 / 0 / 0** | **8/8 PASS** (local + CI) |
-| **v1.0 Quad** (4 engines + `wire_codec` + `pin_trace`, Run `#5`) | *Pending Run `#5`* | *Pending* | *Pending* | *Pending* | *Pending* | *Pending* |
+| **v1.0 Quad** (4 engines + `wire_codec` + `pin_trace`, Run `#5`) | **54.73%** | 34,942 | **+2.73 ns** (`57.92 MHz`) | **+0.098 ns** | **0 / 0 / 0** | **13/13 local + 12/12 CI PASS** |
 <!-- PPA_TABLE_END -->
