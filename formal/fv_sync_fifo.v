@@ -1,7 +1,7 @@
 /*
- * Formal verification harness for src/sync_fifo.v
- * Proves: reset safety, count bounds, flag consistency, no overflow/underflow,
- * exact FIFO data ordering against an independent reference model, and cover reachability.
+ * Black-box formal harness for src/sync_fifo.v (DEPTH=8, ADDR_W=3).
+ * Zero hierarchical references: uses a symbolic arbitrary-byte shadow tracker
+ * to prove exact FIFO ordering, count bounds, flag consistency, and no overflow/underflow.
  */
 `default_nettype none
 
@@ -11,14 +11,15 @@ module fv_sync_fifo (
     input  wire       clear,
     input  wire       push,
     input  wire [7:0] din,
-    input  wire       pop
+    input  wire       pop,
+    input  wire       f_capture
 );
     wire [7:0] dout;
     wire       valid;
     wire       full;
-    wire [2:0] count;
+    wire [3:0] count;
 
-    sync_fifo dut (
+    sync_fifo #(.DEPTH(8), .ADDR_W(3)) dut (
         .clk   (clk),
         .rst_n (rst_n),
         .clear (clear),
@@ -31,27 +32,18 @@ module fv_sync_fifo (
         .count (count)
     );
 
-    reg [7:0] ref_q [0:3];
-    reg [2:0] ref_cnt;
-    reg       f_past_valid;
-
-    initial begin
-        f_past_valid = 1'b0;
-        ref_cnt      = 3'd0;
-        ref_q[0]     = 8'd0;
-        ref_q[1]     = 8'd0;
-        ref_q[2]     = 8'd0;
-        ref_q[3]     = 8'd0;
-    end
+    reg       f_past_valid = 1'b0;
+    reg [3:0] ref_cnt      = 4'd0;
+    reg       f_tracking   = 1'b0;
+    reg [3:0] f_pos        = 4'd0;
+    reg [7:0] f_data       = 8'd0;
 
     always @(*) begin
-        if (!f_past_valid) begin
-            assume(!rst_n);
-        end
+        if (!f_past_valid) assume(!rst_n);
     end
 
-    wire ref_push = push && (ref_cnt < 3'd4);
-    wire ref_pop  = pop  && (ref_cnt > 3'd0);
+    wire ref_push = push && (ref_cnt < 4'd8);
+    wire ref_pop  = pop  && (ref_cnt > 4'd0);
 
     always @(posedge clk) begin
         f_past_valid <= 1'b1;
@@ -59,64 +51,62 @@ module fv_sync_fifo (
 
     always @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin
-            ref_cnt  <= 3'd0;
-            ref_q[0] <= 8'd0;
-            ref_q[1] <= 8'd0;
-            ref_q[2] <= 8'd0;
-            ref_q[3] <= 8'd0;
+            ref_cnt    <= 4'd0;
+            f_tracking <= 1'b0;
+            f_pos      <= 4'd0;
+            f_data     <= 8'd0;
         end else if (clear) begin
-            ref_cnt <= 3'd0;
+            ref_cnt    <= 4'd0;
+            f_tracking <= 1'b0;
+            f_pos      <= 4'd0;
         end else begin
-            case ({ref_push, ref_pop})
-                2'b10: begin
-                    ref_q[ref_cnt[1:0]] <= din;
-                    ref_cnt <= ref_cnt + 3'd1;
+            if (ref_push && !ref_pop)      ref_cnt <= ref_cnt + 4'd1;
+            else if (!ref_push && ref_pop) ref_cnt <= ref_cnt - 4'd1;
+
+            if (!f_tracking) begin
+                if (ref_push && f_capture) begin
+                    f_tracking <= 1'b1;
+                    f_data     <= din;
+                    f_pos      <= ref_pop ? (ref_cnt - 4'd1) : ref_cnt;
                 end
-                2'b01: begin
-                    ref_q[0] <= ref_q[1];
-                    ref_q[1] <= ref_q[2];
-                    ref_q[2] <= ref_q[3];
-                    ref_cnt  <= ref_cnt - 3'd1;
-                end
-                2'b11: begin
-                    ref_q[0] <= (ref_cnt == 3'd1) ? din : ref_q[1];
-                    ref_q[1] <= (ref_cnt == 3'd2) ? din : ref_q[2];
-                    ref_q[2] <= (ref_cnt == 3'd3) ? din : ref_q[3];
-                    ref_q[3] <= (ref_cnt == 3'd4) ? din : ref_q[3];
-                end
-                default: ;
-            endcase
+            end else if (ref_pop) begin
+                if (f_pos == 4'd0) f_tracking <= 1'b0;
+                else               f_pos      <= f_pos - 4'd1;
+            end
         end
     end
 
     always @(posedge clk) begin
-        if (f_past_valid) begin
-            assert(count <= 3'd4);
+        if (f_past_valid && rst_n) begin
+            assert(count <= 4'd8);
             assert(count == ref_cnt);
-            assert(valid == (count != 3'd0));
-            assert(full  == (count == 3'd4));
+            assert(valid == (count != 4'd0));
+            assert(full  == (count == 4'd8));
 
-            if (valid) begin
-                assert(dout == ref_q[0]);
+            if (f_tracking) begin
+                assert(f_pos < count);
+                if (f_pos == 4'd0) begin
+                    assert(valid);
+                    assert(dout == f_data);
+                end
             end
 
             if ($past(!rst_n) || $past(clear)) begin
-                assert(count == 3'd0);
+                assert(count == 4'd0);
                 assert(!valid);
                 assert(!full);
             end
-
-            if ($past(rst_n && !clear && full && push && !pop) && rst_n) begin
-                assert(count == 3'd4);
+            if ($past(rst_n && !clear && full && push && !pop)) begin
+                assert(count == 4'd8);
                 assert(dout == $past(dout));
             end
-            if ($past(rst_n && !clear && !valid && pop && !push) && rst_n) begin
-                assert(count == 3'd0);
+            if ($past(rst_n && !clear && !valid && pop && !push)) begin
+                assert(count == 4'd0);
             end
 
-            cover(rst_n && full);
-            cover(rst_n && !clear && push && pop && (count == 3'd2));
-            cover(rst_n && $past(rst_n && clear && (count > 3'd0)) && (count == 3'd0));
+            cover(full);
+            cover(!clear && push && pop && (count == 4'd4));
+            cover(f_tracking && f_pos == 4'd0 && pop);
         end
     end
 endmodule

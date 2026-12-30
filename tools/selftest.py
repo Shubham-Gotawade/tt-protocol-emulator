@@ -122,9 +122,75 @@ def test_usb_ls_golden():
     print(f"PASS golden_usb_ls_tx (payload={payload.hex()}, stuffs={stuffs}, CRC-16=0x{got_crc:04x}, SE0={saw_se0} cyc)")
 
 
+
+
+def test_can_golden():
+    engs, chip, _ = compile_text((PROGS / "can_tx.dsl").read_text(), "can", return_chip=True)
+    sim = ChipSim(engs, chip)
+    payload = bytes([0x00, 0xA5])  # 0x00 forces CAN 5-identical-bit stuffing!
+    for b in payload:
+        sim.push_host_tx(b)
+    samps = []
+    for _ in range(3000):
+        sim.tick()
+        samps.append(sim.wire_out(0)[0])
+    sof = samps.index(0)
+    raw = []
+    for k in range(40):
+        cell = samps[sof + k * 60 : sof + (k + 1) * 60]
+        assert len(set(cell)) == 1, f"CAN bit {k} timing jitter"
+        raw.append(cell[0])
+    destuffed, run_len, last_b, stuffs, pos = [], 0, None, 0, 0
+    while len(destuffed) < 31:
+        b = raw[pos]
+        pos += 1
+        if run_len == 5:
+            assert b == (1 - last_b), "CAN bit-stuffing violation"
+            stuffs += 1
+            last_b, run_len = b, 1
+            continue
+        destuffed.append(b)
+        run_len = (run_len + 1) if b == last_b else 1
+        last_b = b
+    assert raw[pos] == 1 and stuffs >= 1
+    got_data = bytes(sum(destuffed[i * 8 + k] << (7 - k) for k in range(8)) for i in range(2))
+    got_crc = sum(destuffed[16 + k] << (14 - k) for k in range(15))
+    crc = 0
+    for byte in payload:
+        for k in range(8):
+            fb = ((crc >> 14) & 1) ^ ((byte >> (7 - k)) & 1)
+            crc = ((crc << 1) ^ (0x4599 if fb else 0)) & 0x7FFF
+    assert got_data == payload and got_crc == crc
+    print(f"PASS golden_can_tx (payload={payload.hex()}, stuffs={stuffs}, CRC-15=0x{got_crc:04x})")
+
+
+def test_golden_fuzz_128():
+    import random
+    rng = random.Random(20270118)
+    engs, chip, _ = compile_text((PROGS / "ethernet_10baset_tx.dsl").read_text(), "eth", return_chip=True)
+    for _ in range(128):
+        b = rng.randrange(0, 256)
+        sim = ChipSim(engs, chip)
+        sim.push_host_tx(b)
+        tr = []
+        for _ in range(300):
+            sim.tick()
+            wo = sim.wire_out(0)
+            if wo[2] == 0:
+                tr.append((wo[0], wo[1]))
+        assert len(tr) == 240
+        bits = [0 if tr[i * 6] == (1, 0) else 1 for i in range(40)]
+        got_b = sum(bits[k] << k for k in range(8))
+        got_fcs = sum(bits[8 + k] << k for k in range(32))
+        assert got_b == b and got_fcs == (zlib.crc32(bytes([b])) & 0xFFFFFFFF)
+    print("PASS golden_fuzz_128 (128 randomized 10BASE-T frames + CRC-32 verified)")
+
+
 if __name__ == "__main__":
     test_compile_all()
     test_negative_safety()
     test_ethernet_golden()
     test_usb_ls_golden()
+    test_can_golden()
+    test_golden_fuzz_128()
     print("=== ALL SELFTESTS PASSED ===")

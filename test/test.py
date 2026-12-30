@@ -152,7 +152,10 @@ async def test_2_uart_tx(dut):
     b1 = await receive_uart_byte(dut)
 
     assert chr(b0) + chr(b1) == "HI", f"Expected 'HI', got 0x{b0:02x}, 0x{b1:02x}"
-    dut._log.info("PASS test_2_uart_tx: decoded 'HI'")
+    for _ in range(400):
+        await RisingEdge(dut.clk)
+        assert (int(dut.uo_out.value) & 1) == 1, "Spurious UART start bit after TX FIFO drained"
+    dut._log.info("PASS test_2_uart_tx: decoded 'HI' + clean idle")
 
 
 @cocotb.test()
@@ -611,3 +614,60 @@ engine 0:
         f"PASS test_12_quad_concurrent_and_pin_ownership_guard: "
         f"4-eng bridge=0x{spi_captured:02x}, eng2_toggles={eng2_toggles}, eng3_sync={eng3_pulses}, oe_fault=1"
     )
+
+
+@cocotb.test()
+async def test_13_can_tx_stuffing_crc15(dut):
+    """CAN 2.0A 1.000 Mbps TX: 5-identical hardware bit-stuffing + live CRC-15 + delimiter."""
+    await reset_chip(dut)
+    await load_bitstream(dut, compile_program("can_tx.dsl"))
+    assert (int(dut.uo_out.value) & 0x01) == 1, "CAN TX must idle recessive (1)"
+
+    payload = bytes([0x00, 0xA5])
+    samples = []
+
+    async def can_sampler():
+        for _ in range(3200):
+            samples.append(int(dut.uo_out.value) & 0x01)
+            await RisingEdge(dut.clk)
+
+    sampler = cocotb.start_soon(can_sampler())
+    await host_spi_xfer(dut, cmd=0x01, tx_byte=payload[0])
+    await host_spi_xfer(dut, cmd=0x01, tx_byte=payload[1])
+    await ClockCycles(dut.clk, 2600)
+    sampler.cancel()
+
+    sof = samples.index(0)
+    raw = []
+    for k in range(40):
+        cell = samples[sof + k * 60 : sof + (k + 1) * 60]
+        assert len(set(cell)) == 1, f"CAN bit {k} jitter in RTL/GLS"
+        raw.append(cell[0])
+
+    destuffed, run_len, last_b, stuffs, pos = [], 0, None, 0, 0
+    while len(destuffed) < 31:
+        b = raw[pos]
+        pos += 1
+        if run_len == 5:
+            assert b == (1 - last_b), f"CAN stuff violation at bit {pos-1}"
+            stuffs += 1
+            last_b, run_len = b, 1
+            continue
+        destuffed.append(b)
+        run_len = (run_len + 1) if b == last_b else 1
+        last_b = b
+
+    assert raw[pos] == 1 and stuffs >= 1, f"CAN delimiter/stuff error: delim={raw[pos]}, stuffs={stuffs}"
+    got_data = bytes(sum(destuffed[i * 8 + k] << (7 - k) for k in range(8)) for i in range(2))
+    got_crc = sum(destuffed[16 + k] << (14 - k) for k in range(15))
+
+    crc = 0
+    for byte in payload:
+        for k in range(8):
+            fb = ((crc >> 14) & 1) ^ ((byte >> (7 - k)) & 1)
+            crc = ((crc << 1) ^ (0x4599 if fb else 0)) & 0x7FFF
+
+    assert got_data == payload and got_crc == crc, (
+        f"CAN mismatch: data={got_data.hex()} crc=0x{got_crc:04x} vs 0x{crc:04x}"
+    )
+    dut._log.info(f"PASS test_13_can_tx_stuffing_crc15: 1.000 Mbps data={got_data.hex()}, stuffs={stuffs}, CRC-15=0x{got_crc:04x}")

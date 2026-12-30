@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
-mutate.py — Planted-Bug Anti-Vacuity Mutation Test Suite.
-Injects 10 realistic RTL faults into isolated temporary copies of src/ (never touching
-working tree files) and proves our cocotb verification suite catches 10/10 bugs.
+mutate.py — 20-Mutant Planted-Bug Anti-Vacuity Suite (Micro-P4 v1.0 Quad).
+Injects 20 realistic RTL faults across all 5 Verilog modules into isolated temp
+copies of src/ (never modifying working files) and proves cocotb catches 20/20.
 """
 
 import shutil
@@ -16,76 +16,26 @@ SRC_DIR = REPO / "src"
 TEST_DIR = REPO / "test"
 
 MUTANTS = [
-    (
-        "M01_fifo_stuck_rd_ptr",
-        "sync_fifo.v",
-        "rd_ptr <= rd_ptr + 2'd1;",
-        "rd_ptr <= rd_ptr;",
-        "test_2_uart_tx",
-    ),
-    (
-        "M02_fifo_no_push_cnt",
-        "sync_fifo.v",
-        "cnt_r <= cnt_r + 3'd1;",
-        "cnt_r <= cnt_r;",
-        "test_2_uart_tx",
-    ),
-    (
-        "M03_sync_edge_broken",
-        "ma_engine.v",
-        "sync3 <= sync2;",
-        "sync3 <= sync1;",
-        "test_3_uart_rx_and_glitch_reject",
-    ),
-    (
-        "M04_priority_reversed",
-        "ma_engine.v",
-        "for (k = 15; k >= 0; k = k - 1)",
-        "for (k = 0; k < 16; k = k + 1)",
-        "test_7_priority_and_lockstep_fuzz",
-    ),
-    (
-        "M05_timer_no_decrement",
-        "ma_engine.v",
-        "tmr <= tmr - 16'd1;",
-        "tmr <= tmr;",
-        "test_2_uart_tx",
-    ),
-    (
-        "M06_shift_dir_broken",
-        "ma_engine.v",
-        "wire shift_bit = dir_msb ? shift_reg[7] : shift_reg[0];",
-        "wire shift_bit = shift_reg[0];",
-        "test_4_spi_modes_0_to_3",
-    ),
-    (
-        "M07_open_drain_hazard",
-        "ma_engine.v",
-        "assign bidir_out = 2'b00;",
-        "assign bidir_out = oe_reg;",
-        "test_5_i2c_master_open_drain",
-    ),
-    (
-        "M08_cfg_hold_init_out_broken",
-        "ma_engine.v",
-        "out_reg    <= init_out;",
-        "out_reg    <= 3'd0;",
-        "test_1_reset_and_hot_reload",
-    ),
-    (
-        "M09_token_fifo_disconnected",
-        "project.v",
-        "wire tok_push_w     = (eng0_rx_push &&  eng0_rx_dst_fifo) || (eng1_rx_push &&  eng1_rx_dst_fifo);",
-        "wire tok_push_w     = 1'b0;",
-        "test_6_zero_cpu_uart_to_spi_bridge",
-    ),
-    (
-        "M10_host_spi_miso_zeroed",
-        "project.v",
-        "host_miso_sr <= host_rx_dout;",
-        "host_miso_sr <= 8'd0;",
-        "test_3_uart_rx_and_glitch_reject",
-    ),
+    ('M01_fifo_stuck_rd_ptr', 'sync_fifo.v', 'rd_ptr <= rd_ptr + PTR_ONE;', 'rd_ptr <= rd_ptr;', 'test_2_uart_tx'),
+    ('M02_fifo_no_push_cnt', 'sync_fifo.v', 'cnt_r <= cnt_r + CNT_ONE;', 'cnt_r <= cnt_r;', 'test_2_uart_tx'),
+    ('M03_fifo_no_pop_cnt', 'sync_fifo.v', 'cnt_r <= cnt_r - CNT_ONE;', 'cnt_r <= cnt_r;', 'test_2_uart_tx'),
+    ('M04_sync_edge_broken', 'ma_engine.v', 'sync3 <= sync2;', 'sync3 <= sync1;', 'test_3_uart_rx_and_glitch_reject'),
+    ('M05_priority_reversed', 'ma_engine.v', 'for (k = 15; k >= 0; k = k - 1)', 'for (k = 0; k < 16; k = k + 1)', 'test_7_priority_and_lockstep_fuzz'),
+    ('M06_timer_no_decrement', 'ma_engine.v', "tmr <= tmr - 16'd1;", 'tmr <= tmr;', 'test_2_uart_tx'),
+    ('M07_shift_dir_broken', 'ma_engine.v', 'wire shift_bit = dir_msb ? shift_reg[7] : shift_reg[0];', 'wire shift_bit = shift_reg[0];', 'test_4_spi_modes_0_to_3'),
+    ('M08_open_drain_hazard', 'ma_engine.v', "assign bidir_out = (run_en && !od_mode && pp_bidir) ? out_reg[1:0] : 2'b00;", 'assign bidir_out = oe_reg;', 'test_5_i2c_master_open_drain'),
+    ('M09_cfg_hold_init_out_broken', 'ma_engine.v', 'out_reg    <= init_out;', "out_reg    <= 3'd0;", 'test_1_reset_and_hot_reload'),
+    ('M10_load_tx_shift_broken', 'ma_engine.v', "3'd6:       shift_reg <= dir_msb ? {tx_data[6:0], 1'b0}       : {1'b0, tx_data[7:1]};", "3'd6:       shift_reg <= tx_data;", 'test_9_ethernet_10baset_tx_and_pin_trace'),
+    ('M11_flag_set_disabled', 'ma_engine.v', "assign flag_set         = run_en && rule_hit && (flag_op == 2'd1);", "assign flag_set         = 1'b0;", 'test_12_quad_concurrent_and_pin_ownership_guard'),
+    ('M12_crc_fb_broken', 'wire_codec.v', 'wire        fb_lsb       = crc_reg[0] ^ bit_in;', "wire        fb_lsb       = 1'b0;", 'test_9_ethernet_10baset_tx_and_pin_trace'),
+    ('M13_crc_xor_out_dropped', 'wire_codec.v', 'assign crc_out_bit = (crc_lsb ? crc_reg[0] : msb_bit) ^ crc_xor_out;', 'assign crc_out_bit = (crc_lsb ? crc_reg[0] : msb_bit);', 'test_9_ethernet_10baset_tx_and_pin_trace'),
+    ('M14_manchester_polarity_bad', 'wire_codec.v', 'wire manch_bit = raw_out[0] ^ ~raw_out[1];', 'wire manch_bit = raw_out[0];', 'test_9_ethernet_10baset_tx_and_pin_trace'),
+    ('M15_usb_stuff_threshold_off', 'wire_codec.v', "2'd1:    stuff_hit_r = (run_cnt >= 3'd6);", "2'd1:    stuff_hit_r = (run_cnt >= 3'd7);", 'test_10_usb_ls_tx_nrzi_stuffing_crc16'),
+    ('M16_nrzi_toggle_disabled', 'wire_codec.v', 'nrzi_state <= ~nrzi_state;', 'nrzi_state <= nrzi_state;', 'test_10_usb_ls_tx_nrzi_stuffing_crc16'),
+    ('M17_trace_never_done', 'pin_trace.v', "done_r <= 1'b1;", "done_r <= 1'b0;", 'test_9_ethernet_10baset_tx_and_pin_trace'),
+    ('M18_trace_rd_ptr_stuck', 'pin_trace.v', "rd_idx <= rd_idx + 7'd1;", 'rd_idx <= rd_idx;', 'test_9_ethernet_10baset_tx_and_pin_trace'),
+    ('M19_token_fifo_disconnected', 'project.v', 'wire tok0_push_w = e0_psh_t0 || e1_psh_t0 || e2_psh_t0 || e3_psh_t0;', "wire tok0_push_w = 1'b0;", 'test_6_zero_cpu_uart_to_spi_bridge'),
+    ('M20_pin_oe_mask_bypassed', 'project.v', "wire [7:0] safe_uio_oe  = cfg_en ? 8'd0 : (raw_uio_oe & pin_oe_mask);", "wire [7:0] safe_uio_oe  = cfg_en ? 8'd0 : raw_uio_oe;", 'test_12_quad_concurrent_and_pin_ownership_guard'),
 ]
 
 
@@ -112,12 +62,12 @@ def run_mutant(mid, fname, old, new, testcase):
         res = subprocess.run(cmd, capture_output=True, text=True)
         killed = res.returncode != 0
         status = "KILLED" if killed else "SURVIVED (VACUITY BUG!)"
-        print(f"  [{status}] {mid:30s} ({fname}) -> {testcase}")
+        print(f"  [{status}] {mid:30s} ({fname:12s}) -> {testcase}")
         return killed
 
 
 def main():
-    print(f"Running {len(MUTANTS)} planted-bug RTL mutations (isolated temp copies)...")
+    print(f"Running {len(MUTANTS)} planted-bug RTL mutations across all 5 modules...")
     kills = 0
     for m in MUTANTS:
         if run_mutant(*m):
