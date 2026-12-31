@@ -1,9 +1,9 @@
 # Tiny Tapeout project information
 project:
-  title:        "Micro-P4 Quad Protocol Emulator ASIC"
+  title:        "Rulewire: 60 MHz Match-Action Protocol ASIC"
   author:       "Shubham Gotawade"
   discord:      ""
-  description:  "Quad parallel match-action reactive wire engine ASIC with streaming CRC/NRZI/Manchester and triggered pin-trace (IHP 130nm CMOS5L)"
+  description:  "PC-less 64-rule/cycle parallel match-action wire fabric with HW DPLL, 1-cycle byte matcher, NCO, and Live Rule Profiler (IHP 130nm CMOS5L)"
   language:     "Verilog"
   clock_hz:     60000000
 

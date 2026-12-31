@@ -2,16 +2,18 @@
  * Copyright (c) 2026 Shubham Gotawade
  * SPDX-License-Identifier: Apache-2.0
  *
- * Top-level Tiny Tapeout wrapper for the Micro-P4 v1.0 Quad Parallel Match-Action
- * Reactive Wire Engine ASIC (IHP 130nm CMOS5L, 8x4 tiles, 60 MHz).
+ * Rulewire — 60 MHz PC-Less Parallel Match-Action Wire Fabric ASIC
+ * (IHP 130nm CMOS5L, 8x4 tiles, 100% pure synchronous DFF).
  *
  * Architecture:
- *   - 4 parallel 16-rule x 56-bit Match-Action engines (64 parallel rules/cycle)
- *   - 4 x 8-byte synchronous FIFOs (Host TX, Host RX, Token FIFO 0, Token FIFO 1)
- *   - 2 protocol-agnostic wire_codec lanes (CRC-5/8/15/16/32 + bit-stuffer + NRZI/Manchester)
- *   - 4-bit shared hardware Event/Flag bus for 1-cycle cross-engine synchronization
- *   - 64x16-bit triggered pin_trace logic analyzer + 16-bit cycle timestamp
- *   - Hardware Pin-Ownership OE mask + sticky oe_fault + unconditional open-drain interlock
+ *   - 4 parallel 16-rule x 58-bit Match-Action engines (64 parallel rules/cycle)
+ *   - 1-cycle masked byte/address matcher (byte_eq) per engine
+ *   - 2 x 16-byte Host FIFOs (TX/RX) + 2 x 8-byte Token FIFOs (TOK0/TOK1)
+ *   - 2 bidirectional wire_codec lanes (CRC-5/8/15/16/32, TX/RX bit-stuffing,
+ *     NRZI/Manchester line coder, 16-bit fractional NCO, 8-bit edge-resync DPLL)
+ *   - 4-bit shared Event/Flag bus for 1-cycle cross-engine synchronization
+ *   - 64x16-bit 4-mode pin_trace analyzer (pins, OE, live Rule Profiler, telemetry)
+ *   - Hardware Pin-Ownership OE mask + sticky oe_fault + unconditional OD interlock
  */
 
 `default_nettype none
@@ -24,7 +26,7 @@ module tt_um_shubham_gotawade_proto (
     output wire [7:0] uio_out,  // IOs: Output path
     output wire [7:0] uio_oe,   // IOs: Enable path (active high: 0=input, 1=output)
     input  wire       ena,      // always 1 when the design is powered
-    input  wire       clk,      // clock (target 60 MHz)
+    input  wire       clk,      // clock (60.0 MHz signed off all corners)
     input  wire       rst_n     // active-low reset
 );
     // -------------------------------------------------------------------------
@@ -55,37 +57,41 @@ module tt_um_shubham_gotawade_proto (
     wire data_en_rise =  host_s2[3] & ~host_s3[3];
 
     // -------------------------------------------------------------------------
-    // 2. 3,968-Bit Serial Configuration Shift Chain (496 bytes, LSB-first)
-    //    [959:0]     Engine 0 (120 B)
-    //    [1919:960]  Engine 1 (120 B)
-    //    [2879:1920] Engine 2 (120 B)
-    //    [3839:2880] Engine 3 (120 B)
-    //    [3887:3840] Wire Codec 0 (6 B)
-    //    [3935:3888] Wire Codec 1 (6 B)
-    //    [3967:3936] Global config: [3943:3936]=pin_oe_mask, [3945:3944]=trace_src
+    // 2. 4,192-Bit Serial Configuration Shift Chain (524 bytes, LSB-first)
+    //    [1007:0]    Engine 0 (126 B)
+    //    [2015:1008] Engine 1 (126 B)
+    //    [3023:2016] Engine 2 (126 B)
+    //    [4031:3024] Engine 3 (126 B)
+    //    [4095:4032] Wire Codec 0 (8 B)
+    //    [4159:4096] Wire Codec 1 (8 B)
+    //    [4191:4160] Global config: [4167:4160]=pin_oe_mask, [4169:4168]=trace_src,
+    //                               [4170]=auto_trig_oe, [4171]=auto_trig_flag0
     // -------------------------------------------------------------------------
-    reg [3967:0] cfg_chain;
+    reg [4191:0] cfg_chain;
 
     always @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin
-            cfg_chain <= 3968'd0;
+            cfg_chain <= 4192'd0;
         end else if (cfg_en && sclk_rise) begin
-            cfg_chain <= {mosi_s2, cfg_chain[3967:1]};
+            cfg_chain <= {mosi_s2, cfg_chain[4191:1]};
         end
     end
 
-    wire [7:0] pin_oe_mask = cfg_chain[3943:3936];
-    wire       trace_src   = cfg_chain[3944];
+    wire [7:0] pin_oe_mask     = cfg_chain[4167:4160];
+    wire [1:0] trace_src       = cfg_chain[4169:4168];
+    wire       auto_trig_oe    = cfg_chain[4170];
+    wire       auto_trig_flag0 = cfg_chain[4171];
 
     // -------------------------------------------------------------------------
-    // 3. Four 8-Byte Synchronous FIFOs (Host TX, Host RX, Token 0, Token 1)
+    // 3. Synchronous FIFOs: 16-Byte Host TX/RX + 8-Byte Inter-Engine TOK0/TOK1
     // -------------------------------------------------------------------------
     wire [7:0] host_tx_dout, host_rx_dout, tok0_dout, tok1_dout;
     wire       host_tx_valid, host_tx_full;
     wire       host_rx_valid, host_rx_full;
     wire       tok0_valid,    tok0_full;
     wire       tok1_valid,    tok1_full;
-    wire [3:0] host_tx_count, host_rx_count, tok0_count, tok1_count;
+    wire [4:0] host_tx_count, host_rx_count;
+    wire [3:0] tok0_count, tok1_count;
 
     // Shared 4-bit Event/Flag Bus & Sticky Pin-Ownership Fault
     reg [3:0] shared_flags;
@@ -206,28 +212,32 @@ module tt_um_shubham_gotawade_proto (
     // -------------------------------------------------------------------------
     // 4. Engine Interconnects & Multi-Engine FIFO Arbitration
     // -------------------------------------------------------------------------
-    wire       e0_tx_pop, e0_rx_push, e0_fset, e0_fclr, e0_ttrig;
+    wire       e0_tx_pop, e0_rx_push, e0_fset, e0_fclr, e0_ttrig, e0_beq;
     wire [1:0] e0_tx_sel, e0_rx_sel, e0_bout, e0_boe;
     wire [2:0] e0_out;
     wire [7:0] e0_rxd;
+    wire [3:0] e0_s2, e0_s3, e0_dstate, e0_dwidx;
     wire       e0_wc_step, e0_wc_shout, e0_wc_rst, e0_wc_bin, e0_wc_sstrb, e0_wc_sbit;
 
-    wire       e1_tx_pop, e1_rx_push, e1_fset, e1_fclr, e1_ttrig;
+    wire       e1_tx_pop, e1_rx_push, e1_fset, e1_fclr, e1_ttrig, e1_beq;
     wire [1:0] e1_tx_sel, e1_rx_sel, e1_bout, e1_boe;
     wire [2:0] e1_out;
     wire [7:0] e1_rxd;
+    wire [3:0] e1_s2, e1_s3, e1_dstate, e1_dwidx;
     wire       e1_wc_step, e1_wc_shout, e1_wc_rst, e1_wc_bin, e1_wc_sstrb, e1_wc_sbit;
 
-    wire       e2_tx_pop, e2_rx_push, e2_fset, e2_fclr, e2_ttrig;
+    wire       e2_tx_pop, e2_rx_push, e2_fset, e2_fclr, e2_ttrig, e2_beq;
     wire [1:0] e2_tx_sel, e2_rx_sel, e2_bout, e2_boe;
     wire [2:0] e2_out;
     wire [7:0] e2_rxd;
+    wire [3:0] e2_s2, e2_s3, e2_dstate, e2_dwidx;
     wire       e2_wc_step, e2_wc_shout, e2_wc_rst, e2_wc_bin, e2_wc_sstrb, e2_wc_sbit;
 
-    wire       e3_tx_pop, e3_rx_push, e3_fset, e3_fclr, e3_ttrig;
+    wire       e3_tx_pop, e3_rx_push, e3_fset, e3_fclr, e3_ttrig, e3_beq;
     wire [1:0] e3_tx_sel, e3_rx_sel, e3_bout, e3_boe;
     wire [2:0] e3_out;
     wire [7:0] e3_rxd;
+    wire [3:0] e3_s2, e3_s3, e3_dstate, e3_dwidx;
     wire       e3_wc_step, e3_wc_shout, e3_wc_rst, e3_wc_bin, e3_wc_sstrb, e3_wc_sbit;
 
     // Shared 4-bit Event/Flag Register Update (1-cycle engine-to-engine sync)
@@ -290,13 +300,13 @@ module tt_um_shubham_gotawade_proto (
     wire tok1_push_w = e0_psh_t1 || e1_psh_t1 || e2_psh_t1 || e3_psh_t1;
     wire [7:0] tok1_din_w = e0_psh_t1 ? e0_rxd : e1_psh_t1 ? e1_rxd : e2_psh_t1 ? e2_rxd : e3_rxd;
 
-    sync_fifo #(.DEPTH(8), .ADDR_W(3)) u_host_tx_fifo (
+    sync_fifo #(.DEPTH(16), .ADDR_W(4)) u_host_tx_fifo (
         .clk(clk), .rst_n(rst_n), .clear(cfg_en),
         .push(host_tx_push_r), .din(host_tx_din_r), .pop(host_tx_pop_w),
         .dout(host_tx_dout), .valid(host_tx_valid), .full(host_tx_full), .count(host_tx_count)
     );
 
-    sync_fifo #(.DEPTH(8), .ADDR_W(3)) u_host_rx_fifo (
+    sync_fifo #(.DEPTH(16), .ADDR_W(4)) u_host_rx_fifo (
         .clk(clk), .rst_n(rst_n), .clear(cfg_en),
         .push(host_rx_push_w), .din(host_rx_din_w), .pop(host_rx_pop_r),
         .dout(host_rx_dout), .valid(host_rx_valid), .full(host_rx_full), .count(host_rx_count)
@@ -315,12 +325,13 @@ module tt_um_shubham_gotawade_proto (
     );
 
     // -------------------------------------------------------------------------
-    // 5. Two Protocol-Agnostic Wire Codec Lanes (attached to ENG0 & ENG1)
+    // 5. Two Bidirectional Wire Codec Lanes (attached to ENG0 & ENG1)
     // -------------------------------------------------------------------------
-    wire [47:0] wc0_cfg = cfg_chain[3887:3840];
-    wire [47:0] wc1_cfg = cfg_chain[3935:3888];
+    wire [63:0] wc0_cfg = cfg_chain[4095:4032];
+    wire [63:0] wc1_cfg = cfg_chain[4159:4096];
 
     wire       wc0_crc_out, wc0_crc_zero, wc0_crc_done, wc0_stuff_hit, wc0_stuff_val;
+    wire       wc0_dpll_tick, wc0_rx_bit, wc0_rx_active;
     wire [2:0] wc0_wire_out;
     wire       wc0_en = wc0_cfg[43];
 
@@ -329,14 +340,19 @@ module tt_um_shubham_gotawade_proto (
         .crc_poly(wc0_cfg[31:0]), .crc_wsel(wc0_cfg[34:32]),
         .crc_lsb(wc0_cfg[35]), .crc_init_ones(wc0_cfg[36]), .crc_xor_out(wc0_cfg[37]),
         .stuff_mode(wc0_cfg[39:38]), .line_mode(wc0_cfg[41:40]), .init_nrzi(wc0_cfg[42]),
+        .rx_mode(wc0_cfg[45:44]), .rx_pin_sel(wc0_cfg[47:46]), .rate_cfg(wc0_cfg[63:48]),
+        .ext_sync2(e0_s2), .ext_sync3(e0_s3),
         .crc_step(e0_wc_step), .crc_shift_out(e0_wc_shout), .crc_reset(e0_wc_rst),
         .bit_in(e0_wc_bin), .stuff_strobe(e0_wc_sstrb), .stuff_bit_in(e0_wc_sbit),
         .raw_out(e0_out),
         .crc_out_bit(wc0_crc_out), .crc_zero(wc0_crc_zero), .crc_done(wc0_crc_done),
-        .stuff_hit(wc0_stuff_hit), .stuff_val(wc0_stuff_val), .wire_out(wc0_wire_out)
+        .stuff_hit(wc0_stuff_hit), .stuff_val(wc0_stuff_val),
+        .dpll_tick(wc0_dpll_tick), .dpll_rx_bit(wc0_rx_bit), .rx_active(wc0_rx_active),
+        .wire_out(wc0_wire_out)
     );
 
     wire       wc1_crc_out, wc1_crc_zero, wc1_crc_done, wc1_stuff_hit, wc1_stuff_val;
+    wire       wc1_dpll_tick, wc1_rx_bit, wc1_rx_active;
     wire [2:0] wc1_wire_out;
     wire       wc1_en = wc1_cfg[43];
 
@@ -345,11 +361,15 @@ module tt_um_shubham_gotawade_proto (
         .crc_poly(wc1_cfg[31:0]), .crc_wsel(wc1_cfg[34:32]),
         .crc_lsb(wc1_cfg[35]), .crc_init_ones(wc1_cfg[36]), .crc_xor_out(wc1_cfg[37]),
         .stuff_mode(wc1_cfg[39:38]), .line_mode(wc1_cfg[41:40]), .init_nrzi(wc1_cfg[42]),
+        .rx_mode(wc1_cfg[45:44]), .rx_pin_sel(wc1_cfg[47:46]), .rate_cfg(wc1_cfg[63:48]),
+        .ext_sync2(e1_s2), .ext_sync3(e1_s3),
         .crc_step(e1_wc_step), .crc_shift_out(e1_wc_shout), .crc_reset(e1_wc_rst),
         .bit_in(e1_wc_bin), .stuff_strobe(e1_wc_sstrb), .stuff_bit_in(e1_wc_sbit),
         .raw_out(e1_out),
         .crc_out_bit(wc1_crc_out), .crc_zero(wc1_crc_zero), .crc_done(wc1_crc_done),
-        .stuff_hit(wc1_stuff_hit), .stuff_val(wc1_stuff_val), .wire_out(wc1_wire_out)
+        .stuff_hit(wc1_stuff_hit), .stuff_val(wc1_stuff_val),
+        .dpll_tick(wc1_dpll_tick), .dpll_rx_bit(wc1_rx_bit), .rx_active(wc1_rx_active),
+        .wire_out(wc1_wire_out)
     );
 
     // -------------------------------------------------------------------------
@@ -357,70 +377,84 @@ module tt_um_shubham_gotawade_proto (
     // -------------------------------------------------------------------------
     ma_engine u_eng0 (
         .clk(clk), .rst_n(rst_n), .cfg_hold(cfg_en),
-        .cfg_flat(cfg_chain[959:0]),
+        .cfg_flat(cfg_chain[1007:0]),
         .ext_pins({uio_in[1:0], ui_in[5:4]}),
         .shared_flags(shared_flags),
         .codec_stuff_hit(wc0_stuff_hit), .codec_crc_done(wc0_crc_done),
         .codec_crc_zero(wc0_crc_zero), .codec_crc_out_bit(wc0_crc_out),
         .codec_stuff_val(wc0_stuff_val),
+        .codec_dpll_tick(wc0_dpll_tick), .codec_rx_bit(wc0_rx_bit),
+        .codec_rx_en(wc0_en && wc0_rx_active),
         .tx_valid(e0_txv), .tx_data(e0_txd),
         .tx_pop(e0_tx_pop), .rx_push(e0_rx_push), .rx_data(e0_rxd),
         .out_pins(e0_out), .bidir_out(e0_bout), .bidir_oe(e0_boe),
         .active(eng0_active), .tx_src_sel(e0_tx_sel), .rx_dst_sel(e0_rx_sel),
         .flag_set(e0_fset), .flag_clr(e0_fclr), .trace_trig(e0_ttrig),
         .wc_crc_step(e0_wc_step), .wc_crc_shift_out(e0_wc_shout), .wc_crc_reset(e0_wc_rst),
-        .wc_bit_in(e0_wc_bin), .wc_stuff_strobe(e0_wc_sstrb), .wc_stuff_bit_in(e0_wc_sbit)
+        .wc_bit_in(e0_wc_bin), .wc_stuff_strobe(e0_wc_sstrb), .wc_stuff_bit_in(e0_wc_sbit),
+        .sync2_out(e0_s2), .sync3_out(e0_s3),
+        .dbg_state(e0_dstate), .dbg_win_idx(e0_dwidx), .byte_eq_out(e0_beq)
     );
 
     ma_engine u_eng1 (
         .clk(clk), .rst_n(rst_n), .cfg_hold(cfg_en),
-        .cfg_flat(cfg_chain[1919:960]),
+        .cfg_flat(cfg_chain[2015:1008]),
         .ext_pins({uio_in[3:2], ui_in[7:6]}),
         .shared_flags(shared_flags),
         .codec_stuff_hit(wc1_stuff_hit), .codec_crc_done(wc1_crc_done),
         .codec_crc_zero(wc1_crc_zero), .codec_crc_out_bit(wc1_crc_out),
         .codec_stuff_val(wc1_stuff_val),
+        .codec_dpll_tick(wc1_dpll_tick), .codec_rx_bit(wc1_rx_bit),
+        .codec_rx_en(wc1_en && wc1_rx_active),
         .tx_valid(e1_txv), .tx_data(e1_txd),
         .tx_pop(e1_tx_pop), .rx_push(e1_rx_push), .rx_data(e1_rxd),
         .out_pins(e1_out), .bidir_out(e1_bout), .bidir_oe(e1_boe),
         .active(eng1_active), .tx_src_sel(e1_tx_sel), .rx_dst_sel(e1_rx_sel),
         .flag_set(e1_fset), .flag_clr(e1_fclr), .trace_trig(e1_ttrig),
         .wc_crc_step(e1_wc_step), .wc_crc_shift_out(e1_wc_shout), .wc_crc_reset(e1_wc_rst),
-        .wc_bit_in(e1_wc_bin), .wc_stuff_strobe(e1_wc_sstrb), .wc_stuff_bit_in(e1_wc_sbit)
+        .wc_bit_in(e1_wc_bin), .wc_stuff_strobe(e1_wc_sstrb), .wc_stuff_bit_in(e1_wc_sbit),
+        .sync2_out(e1_s2), .sync3_out(e1_s3),
+        .dbg_state(e1_dstate), .dbg_win_idx(e1_dwidx), .byte_eq_out(e1_beq)
     );
 
     ma_engine u_eng2 (
         .clk(clk), .rst_n(rst_n), .cfg_hold(cfg_en),
-        .cfg_flat(cfg_chain[2879:1920]),
+        .cfg_flat(cfg_chain[3023:2016]),
         .ext_pins({uio_in[5:4], ui_in[5:4]}),
         .shared_flags(shared_flags),
         .codec_stuff_hit(1'b0), .codec_crc_done(1'b0),
         .codec_crc_zero(1'b0), .codec_crc_out_bit(1'b0),
         .codec_stuff_val(1'b0),
+        .codec_dpll_tick(1'b0), .codec_rx_bit(1'b0), .codec_rx_en(1'b0),
         .tx_valid(e2_txv), .tx_data(e2_txd),
         .tx_pop(e2_tx_pop), .rx_push(e2_rx_push), .rx_data(e2_rxd),
         .out_pins(e2_out), .bidir_out(e2_bout), .bidir_oe(e2_boe),
         .active(eng2_active), .tx_src_sel(e2_tx_sel), .rx_dst_sel(e2_rx_sel),
         .flag_set(e2_fset), .flag_clr(e2_fclr), .trace_trig(e2_ttrig),
         .wc_crc_step(e2_wc_step), .wc_crc_shift_out(e2_wc_shout), .wc_crc_reset(e2_wc_rst),
-        .wc_bit_in(e2_wc_bin), .wc_stuff_strobe(e2_wc_sstrb), .wc_stuff_bit_in(e2_wc_sbit)
+        .wc_bit_in(e2_wc_bin), .wc_stuff_strobe(e2_wc_sstrb), .wc_stuff_bit_in(e2_wc_sbit),
+        .sync2_out(e2_s2), .sync3_out(e2_s3),
+        .dbg_state(e2_dstate), .dbg_win_idx(e2_dwidx), .byte_eq_out(e2_beq)
     );
 
     ma_engine u_eng3 (
         .clk(clk), .rst_n(rst_n), .cfg_hold(cfg_en),
-        .cfg_flat(cfg_chain[3839:2880]),
+        .cfg_flat(cfg_chain[4031:3024]),
         .ext_pins({uio_in[7:6], ui_in[7:6]}),
         .shared_flags(shared_flags),
         .codec_stuff_hit(1'b0), .codec_crc_done(1'b0),
         .codec_crc_zero(1'b0), .codec_crc_out_bit(1'b0),
         .codec_stuff_val(1'b0),
+        .codec_dpll_tick(1'b0), .codec_rx_bit(1'b0), .codec_rx_en(1'b0),
         .tx_valid(e3_txv), .tx_data(e3_txd),
         .tx_pop(e3_tx_pop), .rx_push(e3_rx_push), .rx_data(e3_rxd),
         .out_pins(e3_out), .bidir_out(e3_bout), .bidir_oe(e3_boe),
         .active(eng3_active), .tx_src_sel(e3_tx_sel), .rx_dst_sel(e3_rx_sel),
         .flag_set(e3_fset), .flag_clr(e3_fclr), .trace_trig(e3_ttrig),
         .wc_crc_step(e3_wc_step), .wc_crc_shift_out(e3_wc_shout), .wc_crc_reset(e3_wc_rst),
-        .wc_bit_in(e3_wc_bin), .wc_stuff_strobe(e3_wc_sstrb), .wc_stuff_bit_in(e3_wc_sbit)
+        .wc_bit_in(e3_wc_bin), .wc_stuff_strobe(e3_wc_sstrb), .wc_stuff_bit_in(e3_wc_sbit),
+        .sync2_out(e3_s2), .sync3_out(e3_s3),
+        .dbg_state(e3_dstate), .dbg_win_idx(e3_dwidx), .byte_eq_out(e3_beq)
     );
 
     // -------------------------------------------------------------------------
@@ -456,12 +490,23 @@ module tt_um_shubham_gotawade_proto (
     assign uio_oe  = safe_uio_oe;
 
     // -------------------------------------------------------------------------
-    // 8. 64x16-Bit Triggered Pin-Trace Logic Analyzer
+    // 8. 64x16-Bit 4-Mode Triggered Pin-Trace & Live Rule Profiler
     // -------------------------------------------------------------------------
-    wire [15:0] trace_sample = trace_src
-        ? {safe_uio_oe, eng1_final_out, eng0_final_out, ui_in[7:6]}
-        : {uio_in[7:0], eng1_final_out, eng0_final_out, ui_in[5:4]};
-    wire any_trace_trig = e0_ttrig || e1_ttrig || e2_ttrig || e3_ttrig || trace_sw_trig_r;
+    reg [15:0] trace_sample;
+    always @(*) begin
+        case (trace_src)
+            2'd1:    trace_sample = {safe_uio_oe, eng1_final_out, eng0_final_out, ui_in[7:6]};
+            2'd2:    trace_sample = {e1_dstate, e1_dwidx, e0_dstate, e0_dwidx};
+            2'd3:    trace_sample = {oe_fault, shared_flags, wc0_crc_zero, wc0_stuff_hit, e0_beq,
+                                     eng0_active, eng1_active, eng1_final_out, eng0_final_out};
+            default: trace_sample = {uio_in[7:0], eng1_final_out, eng0_final_out, ui_in[5:4]};
+        endcase
+    end
+
+    wire any_trace_trig = e0_ttrig || e1_ttrig || e2_ttrig || e3_ttrig ||
+                          trace_sw_trig_r ||
+                          (auto_trig_oe && oe_violation) ||
+                          (auto_trig_flag0 && e0_fset);
 
     pin_trace u_pin_trace (
         .clk(clk), .rst_n(rst_n), .cfg_hold(cfg_en),
@@ -479,8 +524,11 @@ module tt_um_shubham_gotawade_proto (
         1'b0, ena, host_s3[2], host_s3[0],
         host_tx_count, host_rx_count, host_rx_full,
         tok0_count, tok0_full, tok1_count, tok1_full,
-        wc0_cfg[47:44], wc1_cfg[47:44], cfg_chain[3967:3945],
+        cfg_chain[4191:4172],
         e2_out, e3_out,
+        e2_s2, e2_s3, e2_dstate, e2_dwidx, e2_beq,
+        e3_s2, e3_s3, e3_dstate, e3_dwidx, e3_beq,
+        e1_beq,
         e2_wc_step, e2_wc_shout, e2_wc_rst, e2_wc_bin, e2_wc_sstrb, e2_wc_sbit,
         e3_wc_step, e3_wc_shout, e3_wc_rst, e3_wc_bin, e3_wc_sstrb, e3_wc_sbit,
         trace_triggered

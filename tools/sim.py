@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""sim.py — Cycle-Exact Golden Reference Simulator for Micro-P4 v1.0 Quad ASIC."""
+"""sim.py — Cycle-Exact Golden Reference Simulator for Rulewire ASIC."""
 
 from collections import deque
 
@@ -19,6 +19,9 @@ class WireCodecSim:
         self.stuff_mode = cc_dict["stuff_mode"]
         self.line_mode = cc_dict["line_mode"]
         self.init_nrzi = cc_dict["init_nrzi"]
+        self.rx_mode = cc_dict.get("rx_mode", 0)
+        self.rx_pin_sel = cc_dict.get("rx_pin_sel", 0)
+        self.rate_cfg = cc_dict.get("rate_cfg", 0)
         self.reset()
 
     def reset(self):
@@ -28,6 +31,17 @@ class WireCodecSim:
         self.last_bit = 0
         self.has_bit = 0
         self.nrzi_state = self.init_nrzi
+        self.nco_acc = 0
+        self.dpll_sample = (self.rate_cfg >> 8) & 0xFF
+        self.dpll_period = self.rate_cfg & 0xFF
+        self.dpll_cnt = self.dpll_sample if self.rx_mode == 3 else 0
+        self.dpll_tick = 0
+        self.dpll_rx_bit = 0
+        self.dpll_prev_lvl = self.init_nrzi
+
+    @property
+    def rx_active(self):
+        return 1 if (self.enable and self.rx_mode != 0) else 0
 
     @property
     def crc_out_bit(self):
@@ -65,33 +79,84 @@ class WireCodecSim:
             return [m, 1 - m, 0]
         return [self.nrzi_state, r1, r2]
 
-    def step(self, crc_step, crc_shift_out, crc_reset, bit_in, stuff_strobe, stuff_bit_in):
+    def step(self, crc_step, crc_shift_out, crc_reset, bit_in, stuff_strobe, stuff_bit_in,
+             ext_s2=(0, 0, 0, 0), ext_s3=(0, 0, 0, 0)):
+        # 1. CRC + TX framing reset (preserves free-running DPLL/NCO phase!)
         if crc_reset:
-            self.reset()
-            return
-        if crc_step:
-            if self.crc_lsb:
-                fb = (self.crc_reg & 1) ^ (bit_in & 1)
-                self.crc_reg = ((self.crc_reg >> 1) ^ (self.crc_poly if fb else 0)) & self.mask
-            else:
-                fb = ((self.crc_reg >> (self.width - 1)) & 1) ^ (bit_in & 1)
-                self.crc_reg = (((self.crc_reg << 1) ^ (self.crc_poly if fb else 0)) & self.mask)
-        elif crc_shift_out:
-            self.crc_reg = (self.crc_reg >> 1) if self.crc_lsb else ((self.crc_reg << 1) & self.mask)
-            if self.crc_rem > 0:
-                self.crc_rem -= 1
-        if stuff_strobe:
-            if stuff_bit_in == 0:
-                self.nrzi_state ^= 1
-            if self.stuff_mode in (1, 3):
-                self.run_cnt = min(7, self.run_cnt + 1) if stuff_bit_in else 0
-            elif self.stuff_mode == 2:
-                if self.has_bit and (stuff_bit_in == self.last_bit):
-                    self.run_cnt = min(7, self.run_cnt + 1)
+            self.crc_reg = self.mask if self.crc_init_ones else 0
+            self.crc_rem = self.width
+            self.run_cnt = 0
+            self.last_bit = 0
+            self.has_bit = 0
+            self.nrzi_state = self.init_nrzi
+        else:
+            if crc_step:
+                if self.crc_lsb:
+                    fb = (self.crc_reg & 1) ^ (bit_in & 1)
+                    self.crc_reg = ((self.crc_reg >> 1) ^ (self.crc_poly if fb else 0)) & self.mask
                 else:
-                    self.run_cnt = 1
-                self.last_bit = stuff_bit_in
-                self.has_bit = 1
+                    fb = ((self.crc_reg >> (self.width - 1)) & 1) ^ (bit_in & 1)
+                    self.crc_reg = ((self.crc_reg << 1) ^ (self.crc_poly if fb else 0)) & self.mask
+            elif crc_shift_out:
+                self.crc_reg = ((self.crc_reg >> 1) if self.crc_lsb else (self.crc_reg << 1)) & self.mask
+                if self.crc_rem > 0:
+                    self.crc_rem -= 1
+            if stuff_strobe:
+                if stuff_bit_in == 0:
+                    self.nrzi_state ^= 1
+                if self.stuff_mode in (1, 3):
+                    self.run_cnt = min(7, self.run_cnt + 1) if stuff_bit_in else 0
+                elif self.stuff_mode == 2:
+                    if self.has_bit and (stuff_bit_in == self.last_bit):
+                        self.run_cnt = min(7, self.run_cnt + 1)
+                    else:
+                        self.run_cnt = 1
+                    self.last_bit = stuff_bit_in
+                    self.has_bit = 1
+
+        # 2. Fractional NCO (rx_mode==0) or Edge-Resync DPLL (rx_mode==1..3)
+        rx_lvl = ext_s2[self.rx_pin_sel] & 1
+        rx_edge = (ext_s2[self.rx_pin_sel] ^ ext_s3[self.rx_pin_sel]) & 1
+        dpll_max = 0 if self.dpll_period == 0 else (self.dpll_period - 1)
+        if self.rx_mode == 0:
+            if self.rate_cfg != 0:
+                s = self.nco_acc + self.rate_cfg
+                self.nco_acc = s & 0xFFFF
+                self.dpll_tick = 1 if (s >> 16) else 0
+            else:
+                self.dpll_tick = 0
+        elif self.rx_mode == 1:
+            tick = 1 if (not rx_edge and self.dpll_cnt == self.dpll_sample) else 0
+            if rx_edge:
+                self.dpll_cnt = 1
+            elif self.dpll_cnt >= dpll_max:
+                self.dpll_cnt = 0
+            else:
+                self.dpll_cnt = (self.dpll_cnt + 1) & 0xFF
+            self.dpll_tick = tick
+            if tick:
+                self.dpll_rx_bit = rx_lvl
+        elif self.rx_mode == 2:
+            tick = 1 if (not rx_edge and self.dpll_cnt == self.dpll_sample) else 0
+            if rx_edge:
+                self.dpll_cnt = 1
+            elif self.dpll_cnt >= dpll_max:
+                self.dpll_cnt = 0
+            else:
+                self.dpll_cnt = (self.dpll_cnt + 1) & 0xFF
+            self.dpll_tick = tick
+            if tick:
+                self.dpll_rx_bit = 1 if (rx_lvl == self.dpll_prev_lvl) else 0
+                self.dpll_prev_lvl = rx_lvl
+        elif self.rx_mode == 3:
+            if rx_edge and (self.dpll_cnt >= self.dpll_sample):
+                self.dpll_tick = 1
+                self.dpll_rx_bit = rx_lvl
+                self.dpll_cnt = 1
+            else:
+                self.dpll_tick = 0
+                if self.dpll_cnt < 0xFF:
+                    self.dpll_cnt += 1
 
 
 class EngineState:
@@ -105,6 +170,9 @@ class EngineState:
         self.init_out = eng_dict["init_out"]
         self.flag_sel = eng_dict.get("flag_sel", 0)
         self.codec_ev_sel = eng_dict.get("codec_ev_sel", 0)
+        self.tmr_src = eng_dict.get("tmr_src", 0)
+        self.match_val = eng_dict.get("match_val", 0)
+        self.match_mask = eng_dict.get("match_mask", 0)
         self.tmr_a = eng_dict["tmr_a"]
         self.tmr_b = eng_dict["tmr_b"]
         self.tmr_c = eng_dict["tmr_c"]
@@ -113,6 +181,7 @@ class EngineState:
 
     def reset_runtime(self):
         self.state = self.tmr = self.cnt = self.shift_reg = self.active = 0
+        self.win_idx = 0
         self.out = [(self.init_out >> i) & 1 for i in range(3)]
         self.oe = [0, 0]
         self.sync1 = [0, 0, 0, 0]
@@ -126,26 +195,33 @@ class EngineState:
             self.active = 0
             return {"tx_pop": False, "rx_push": False, "rx_data": 0,
                     "flag_set": False, "flag_clr": False, "trace_trig": False,
-                    "wc": (False, False, False, 0, False, 0)}
+                    "wc": (False, False, False, 0, False, 0, cur_s2, cur_s3)}
 
         shift_bit = ((self.shift_reg >> 7) & 1) if self.dir_msb else (self.shift_reg & 1)
-        tmr_zero = 1 if self.tmr == 0 else 0
+        codec_tick = codec.dpll_tick if codec is not None else 0
+        codec_rx_bit = codec.dpll_rx_bit if codec is not None else 0
+        codec_rx_en = codec.rx_active if codec is not None else 0
+
+        tmr_zero_r = 1 if self.tmr == 0 else 0
+        tmr_zero = (1 if (tmr_zero_r and codec_tick) else 0) if self.tmr_src else tmr_zero_r
         cnt_zero = 1 if self.cnt == 0 else 0
         flag_in = (shared_flags >> self.flag_sel) & 1
+        byte_eq = 1 if (((self.shift_reg ^ self.match_val) & self.match_mask) == 0) else 0
         if codec is None:
             codec_ev, crc_out_bit, stuff_val = 0, 0, 0
         else:
             crc_out_bit, stuff_val = codec.crc_out_bit, codec.stuff_val
             if self.codec_ev_sel == 1: codec_ev = codec.crc_done
             elif self.codec_ev_sel == 2: codec_ev = codec.crc_zero
+            elif self.codec_ev_sel == 3: codec_ev = codec.dpll_tick
             else: codec_ev = codec.stuff_hit
 
-        matched_word, matched_lvl = None, 0
-        for w in self.rules:
-            match, mask = w & 0x3FFF, (w >> 14) & 0x3FFF
+        matched_word, matched_lvl, matched_idx = None, 0, 0
+        for idx_r, w in enumerate(self.rules):
+            match, mask = w & 0x7FFF, (w >> 15) & 0x7FFF
             if not ((match >> 11) & 1):
                 continue
-            psel = (w >> 49) & 3
+            psel = (w >> 51) & 3
             plvl = cur_s2[psel]
             prise = 1 if (cur_s2[psel] == 1 and cur_s3[psel] == 0) else 0
             pfall = 1 if (cur_s2[psel] == 0 and cur_s3[psel] == 1) else 0
@@ -153,38 +229,41 @@ class EngineState:
                 (self.state & 0xF) | (tmr_zero << 4) | (cnt_zero << 5)
                 | ((tx_valid & 1) << 6) | (shift_bit << 7) | (plvl << 8)
                 | (prise << 9) | (pfall << 10) | (1 << 11)
-                | (flag_in << 12) | (codec_ev << 13)
+                | (flag_in << 12) | (codec_ev << 13) | (byte_eq << 14)
             )
             if (ev & mask) == (match & mask):
-                matched_word, matched_lvl = w, plvl
+                matched_word, matched_lvl, matched_idx = w, plvl, idx_r
                 break
 
+        tmr_dec_en = codec_tick if self.tmr_src else 1
         if matched_word is None:
             self.active = 0
-            if self.tmr > 0:
+            if tmr_dec_en and self.tmr > 0:
                 self.tmr -= 1
             return {"tx_pop": False, "rx_push": False, "rx_data": 0,
                     "flag_set": False, "flag_clr": False, "trace_trig": False,
-                    "wc": (False, False, False, 0, False, 0)}
+                    "wc": (False, False, False, 0, False, 0, cur_s2, cur_s3)}
 
         self.active = 1
-        self.state   = (matched_word >> 28) & 0xF
-        out0_op      = (matched_word >> 32) & 3
-        out1_op      = (matched_word >> 34) & 3
-        out2_op      = (matched_word >> 36) & 3
-        oe0_op       = (matched_word >> 38) & 3
-        oe1_op       = (matched_word >> 40) & 3
-        tmr_op       = (matched_word >> 42) & 3
-        cnt_op       = (matched_word >> 44) & 3
-        shift_op     = (matched_word >> 46) & 7
-        wire_op      = (matched_word >> 51) & 3
-        flag_op      = (matched_word >> 53) & 3
-        stuff_inject = (matched_word >> 55) & 1
+        self.win_idx = matched_idx
+        self.state   = (matched_word >> 30) & 0xF
+        out0_op      = (matched_word >> 34) & 3
+        out1_op      = (matched_word >> 36) & 3
+        out2_op      = (matched_word >> 38) & 3
+        oe0_op       = (matched_word >> 40) & 3
+        oe1_op       = (matched_word >> 42) & 3
+        tmr_op       = (matched_word >> 44) & 3
+        cnt_op       = (matched_word >> 46) & 3
+        shift_op     = (matched_word >> 48) & 7
+        wire_op      = (matched_word >> 53) & 3
+        flag_op      = (matched_word >> 55) & 3
+        stuff_inject = (matched_word >> 57) & 1
 
+        rx_in_bit = codec_rx_bit if codec_rx_en else matched_lvl
         tx_first_bit = ((tx_data >> 7) & 1) if self.dir_msb else (tx_data & 1)
         eff_shift_bit = tx_first_bit if shift_op in (1, 6) else shift_bit
 
-        if stuff_inject:
+        if stuff_inject and not codec_rx_en:
             self.out[0] = stuff_val
         elif wire_op == 2 and out0_op == 0:
             self.out[0] = crc_out_bit
@@ -210,7 +289,7 @@ class EngineState:
         elif oe1_op == 3: self.oe[1] ^= 1
 
         if tmr_op == 0:
-            if self.tmr > 0: self.tmr -= 1
+            if tmr_dec_en and self.tmr > 0: self.tmr -= 1
         elif tmr_op == 1: self.tmr = self.tmr_a
         elif tmr_op == 2: self.tmr = self.tmr_b
         elif tmr_op == 3: self.tmr = self.tmr_c
@@ -230,21 +309,22 @@ class EngineState:
         elif shift_op == 2:
             self.shift_reg = ((self.shift_reg << 1) & 0xFF) if self.dir_msb else ((self.shift_reg >> 1) & 0xFF)
         elif shift_op in (3, 4):
-            self.shift_reg = (((self.shift_reg << 1) & 0xFE) | matched_lvl) if self.dir_msb else ((self.shift_reg >> 1) | (matched_lvl << 7))
+            self.shift_reg = (((self.shift_reg << 1) & 0xFE) | rx_in_bit) if self.dir_msb else ((self.shift_reg >> 1) | (rx_in_bit << 7))
         elif shift_op == 5:
             rx_push, rx_data = True, self.shift_reg & 0xFF
         elif shift_op == 7:
-            rx_push, rx_data = True, matched_lvl & 1
+            rx_push, rx_data = True, rx_in_bit & 1
 
         wc_step = (not stuff_inject) and (wire_op == 1)
         wc_shout = (not stuff_inject) and (wire_op == 2)
         wc_rst = (wire_op == 3)
+        wc_bin = codec_rx_bit if codec_rx_en else eff_shift_bit
         wc_sstrb = bool(stuff_inject) or (wire_op in (1, 2))
-        wc_sbit = stuff_val if stuff_inject else (crc_out_bit if wire_op == 2 else eff_shift_bit)
+        wc_sbit = codec_rx_bit if codec_rx_en else (stuff_val if stuff_inject else (crc_out_bit if wire_op == 2 else eff_shift_bit))
         return {
             "tx_pop": tx_pop, "rx_push": rx_push, "rx_data": rx_data,
             "flag_set": (flag_op == 1), "flag_clr": (flag_op == 2), "trace_trig": (flag_op == 3),
-            "wc": (wc_step, wc_shout, wc_rst, eff_shift_bit, wc_sstrb, wc_sbit),
+            "wc": (wc_step, wc_shout, wc_rst, wc_bin, wc_sstrb, wc_sbit, cur_s2, cur_s3),
         }
 
 
@@ -253,8 +333,8 @@ class ChipSim:
         self.eng = [EngineState(e) for e in engines]
         self.wc = [WireCodecSim(engines[0]["codec"]), WireCodecSim(engines[1]["codec"])]
         self.pin_oe_mask = chip["pin_oe_mask"] if chip else 0xFF
-        self.host_tx = deque(maxlen=8)
-        self.host_rx = deque(maxlen=8)
+        self.host_tx = deque(maxlen=16)
+        self.host_rx = deque(maxlen=16)
         self.tok0 = deque(maxlen=8)
         self.tok1 = deque(maxlen=8)
         self.shared_flags = 0
@@ -296,7 +376,6 @@ class ChipSim:
             if res[i]["flag_set"]: self.shared_flags |= (1 << i)
             elif res[i]["flag_clr"]: self.shared_flags &= ~(1 << i)
 
-        # Pop at most once per FIFO per cycle
         popped = set()
         for i in range(4):
             if res[i]["tx_pop"]:

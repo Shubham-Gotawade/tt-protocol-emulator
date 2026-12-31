@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""p4c.py — Micro-P4 v1.0 Quad Protocol DSL Compiler & Pad-Aware Static Safety Verifier."""
+"""p4c.py — Rulewire Protocol DSL Compiler & Pad-Aware Static Safety Verifier."""
 
 import argparse
 import json
@@ -8,14 +8,14 @@ from pathlib import Path
 
 NUM_ENGINES = 4
 MAX_RULES, MAX_STATES = 16, 16
-BITSTREAM_BYTES = 496  # 4*120 + 2*6 + 4
+BITSTREAM_BYTES = 524  # 4*126 + 2*8 + 4
 
 EVENT_BITS = {
     "tmr_zero": 4, "cnt_zero": 5, "tx_valid": 6, "shift_bit": 7,
     "pin_lvl": 8, "pin_rise": 9, "pin_fall": 10, "valid": 11,
-    "flag_in": 12, "codec_ev": 13,
+    "flag_in": 12, "codec_ev": 13, "byte_eq": 14,
 }
-CODEC_EV_ALIASES = {"stuff_hit": 0, "crc_done": 1, "crc_zero": 2}
+CODEC_EV_ALIASES = {"stuff_hit": 0, "crc_done": 1, "crc_zero": 2, "dpll_tick": 3}
 PIN_SEL_MAP = {"IN0": 0, "IN1": 1, "BIDIR0": 2, "BIDIR1": 3}
 OUT0_OPS = {"0": 1, "1": 2, "shift_bit": 3}
 OUT12_OPS = {"0": 1, "1": 2, "toggle": 3}
@@ -32,6 +32,14 @@ FLAG_OPS = {"nop": 0, "set": 1, "clr": 2, "trig_trace": 3}
 CRC_WIDTH_MAP = {5: 0, 8: 1, 15: 2, 16: 3, 32: 4}
 STUFF_MODE_MAP = {"off": 0, "usb": 1, "can": 2, "hdlc": 3}
 LINE_MODE_MAP = {"bypass": 0, "nrzi_diff": 1, "manchester": 2, "nrzi_se": 3}
+RX_MODE_MAP = {"off": 0, "tx": 0, "nrz": 1, "nrzi": 2, "manchester": 3}
+TMR_SRC_MAP = {"clk": 0, "sys": 0, "0": 0, "dpll": 1, "nco": 1, "codec": 1, "1": 1}
+TRACE_SRC_MAP = {
+    "0": 0, "pins": 0, "ext": 0,
+    "1": 1, "oe": 1, "true": 1,
+    "2": 2, "profiler": 2, "rules": 2,
+    "3": 3, "telemetry": 3, "status": 3,
+}
 FIFO_SEL_MAP = {"0": 0, "host": 0, "1": 1, "tok0": 1, "token": 1, "2": 2, "tok1": 2}
 
 
@@ -44,6 +52,7 @@ def empty_codec():
         "enable": 0, "crc_poly": 0, "crc_wsel": 4, "crc_lsb": 1,
         "crc_init_ones": 0, "crc_xor_out": 0, "stuff_mode": 0,
         "line_mode": 0, "init_nrzi": 0,
+        "rx_mode": 0, "rx_pin_sel": 0, "rate_cfg": 0,
     }
 
 
@@ -51,7 +60,8 @@ def empty_engine():
     return {
         "enable": 0, "dir_msb": 0, "tx_src_fifo": 0, "rx_dst_fifo": 0,
         "od_mode": 0, "pp_bidir": 0, "init_out": 0, "flag_sel": 0,
-        "codec_ev_sel": 0, "allow_oe_fault": 0,
+        "codec_ev_sel": 0, "tmr_src": 0, "allow_oe_fault": 0,
+        "match_val": 0, "match_mask": 0,
         "tmr_a": 0, "tmr_b": 0, "tmr_c": 0,
         "default_pin": 0, "states": {}, "rules": [],
         "codec": empty_codec(),
@@ -59,7 +69,12 @@ def empty_engine():
 
 
 def default_chip():
-    return {"pin_oe_mask": 0xFF, "trace_src": 0}
+    return {
+        "pin_oe_mask": 0xFF,
+        "trace_src": 0,
+        "auto_trig_oe": 0,
+        "auto_trig_flag0": 0,
+    }
 
 
 def parse_bool(v: str) -> int:
@@ -71,6 +86,8 @@ def parse_dsl(text: str, filename: str = "<input>"):
     chip = default_chip()
     cur_eng, cur_state = 0, None
     raw_rules = [[] for _ in range(NUM_ENGINES)]
+    dpll_period_set = [None, None]
+    dpll_sample_set = [None, None]
 
     for lineno, raw in enumerate(text.splitlines(), start=1):
         line = raw.split("#", 1)[0].strip()
@@ -85,7 +102,11 @@ def parse_dsl(text: str, filename: str = "<input>"):
                     raise CompileError(f"{filename}:{lineno}: pin_oe_mask out of range")
                 chip["pin_oe_mask"] = val
             elif k == "trace_src":
-                chip["trace_src"] = 1 if v.lower() in ("1", "oe", "true") else 0
+                if v.lower() not in TRACE_SRC_MAP:
+                    raise CompileError(f"{filename}:{lineno}: invalid trace_src '{v}'")
+                chip["trace_src"] = TRACE_SRC_MAP[v.lower()]
+            elif k in ("auto_trig_oe", "auto_trig_flag0"):
+                chip[k] = parse_bool(v)
             else:
                 raise CompileError(f"{filename}:{lineno}: unknown chip option '{k}'")
             continue
@@ -135,8 +156,20 @@ def parse_dsl(text: str, filename: str = "<input>"):
                 if v.lower() not in CODEC_EV_ALIASES:
                     raise CompileError(f"{filename}:{lineno}: unknown codec_ev '{v}'")
                 eng["codec_ev_sel"] = CODEC_EV_ALIASES[v.lower()]
+            elif k == "tmr_src":
+                if v.lower() not in TMR_SRC_MAP:
+                    raise CompileError(f"{filename}:{lineno}: invalid tmr_src '{v}'")
+                eng["tmr_src"] = TMR_SRC_MAP[v.lower()]
+            elif k in ("match_val", "match_mask"):
+                val = int(v, 0)
+                if not (0 <= val <= 0xFF):
+                    raise CompileError(f"{filename}:{lineno}: {k} must be 0..255")
+                eng[k] = val
+                if k == "match_val" and eng["match_mask"] == 0:
+                    eng["match_mask"] = 0xFF
             elif k in ("codec", "crc_poly", "crc_width", "crc_lsb", "crc_init_ones",
-                       "crc_xor_out", "stuff_mode", "line_mode", "init_nrzi"):
+                       "crc_xor_out", "stuff_mode", "line_mode", "init_nrzi",
+                       "rx_mode", "rx_pin", "dpll_period", "dpll_sample", "nco_inc"):
                 if cur_eng not in (0, 1):
                     raise CompileError(f"{filename}:{lineno}: [CODEC-LANE] '{k}' only supported on engine 0 or 1")
                 cc = eng["codec"]
@@ -160,6 +193,29 @@ def parse_dsl(text: str, filename: str = "<input>"):
                     if v.lower() not in LINE_MODE_MAP:
                         raise CompileError(f"{filename}:{lineno}: unknown line_mode '{v}'")
                     cc["line_mode"] = LINE_MODE_MAP[v.lower()]
+                elif k == "rx_mode":
+                    if v.lower() not in RX_MODE_MAP:
+                        raise CompileError(f"{filename}:{lineno}: unknown rx_mode '{v}'")
+                    cc["rx_mode"] = RX_MODE_MAP[v.lower()]
+                elif k == "rx_pin":
+                    if v.upper() not in PIN_SEL_MAP:
+                        raise CompileError(f"{filename}:{lineno}: unknown rx_pin '{v}'")
+                    cc["rx_pin_sel"] = PIN_SEL_MAP[v.upper()]
+                elif k == "dpll_period":
+                    val = int(v, 0)
+                    if not (2 <= val <= 255):
+                        raise CompileError(f"{filename}:{lineno}: dpll_period must be 2..255")
+                    dpll_period_set[cur_eng] = val
+                elif k == "dpll_sample":
+                    val = int(v, 0)
+                    if not (1 <= val <= 255):
+                        raise CompileError(f"{filename}:{lineno}: dpll_sample must be 1..255")
+                    dpll_sample_set[cur_eng] = val
+                elif k == "nco_inc":
+                    val = int(v, 0)
+                    if not (0 <= val <= 65535):
+                        raise CompileError(f"{filename}:{lineno}: nco_inc must be 0..65535")
+                    cc["rate_cfg"] = val
             else:
                 raise CompileError(f"{filename}:{lineno}: unknown config '{k}'")
             continue
@@ -184,6 +240,17 @@ def parse_dsl(text: str, filename: str = "<input>"):
             continue
 
         raise CompileError(f"{filename}:{lineno}: syntax error: '{line}'")
+
+    # Finalize DPLL rate_cfg packing for engines 0 & 1
+    for idx in (0, 1):
+        cc = engines[idx]["codec"]
+        if cc["rx_mode"] != 0:
+            per = dpll_period_set[idx] if dpll_period_set[idx] is not None else 40
+            if dpll_sample_set[idx] is not None:
+                smp = dpll_sample_set[idx]
+            else:
+                smp = max(1, (3 * per) // 4) if cc["rx_mode"] == 3 else max(1, per // 2)
+            cc["rate_cfg"] = ((smp & 0xFF) << 8) | (per & 0xFF)
 
     for idx in range(NUM_ENGINES):
         eng = engines[idx]
@@ -254,22 +321,23 @@ def parse_dsl(text: str, filename: str = "<input>"):
             if (wire_op or stuff_inject) and idx not in (0, 1):
                 raise CompileError(f"{filename}:{lineno}: [CODEC-LANE] wire/stuff actions only valid on engine 0 or 1")
 
+            # 58-bit Rule Word: [14:0]=match, [29:15]=mask, [57:30]=28b action
             word = (
-                (match & 0x3FFF)
-                | ((mask & 0x3FFF) << 14)
-                | ((next_state & 0xF) << 28)
-                | ((out0_op & 3) << 32)
-                | ((out1_op & 3) << 34)
-                | ((out2_op & 3) << 36)
-                | ((oe0_op & 3) << 38)
-                | ((oe1_op & 3) << 40)
-                | ((tmr_op & 3) << 42)
-                | ((cnt_op & 3) << 44)
-                | ((shift_op & 7) << 46)
-                | ((pin_sel & 3) << 49)
-                | ((wire_op & 3) << 51)
-                | ((flag_op & 3) << 53)
-                | ((stuff_inject & 1) << 55)
+                (match & 0x7FFF)
+                | ((mask & 0x7FFF) << 15)
+                | ((next_state & 0xF) << 30)
+                | ((out0_op & 3) << 34)
+                | ((out1_op & 3) << 36)
+                | ((out2_op & 3) << 38)
+                | ((oe0_op & 3) << 40)
+                | ((oe1_op & 3) << 42)
+                | ((tmr_op & 3) << 44)
+                | ((cnt_op & 3) << 46)
+                | ((shift_op & 7) << 48)
+                | ((pin_sel & 3) << 51)
+                | ((wire_op & 3) << 53)
+                | ((flag_op & 3) << 55)
+                | ((stuff_inject & 1) << 57)
             )
             eng["rules"].append({
                 "index": r_idx, "lineno": lineno, "state": sname, "state_id": sid,
@@ -321,7 +389,7 @@ def static_safety_check(engines, chip=None, filename="<input>", strict=True,
             if sid not in seen:
                 errors.append(f"{filename}: [UNREACHABLE] engine {idx} state '{sname}' unreachable from state 0")
 
-        # 3. Rule shadowing detection (14-bit match/mask)
+        # 3. Rule shadowing detection (15-bit match/mask)
         rules = eng["rules"]
         for i in range(len(rules)):
             for j in range(i + 1, len(rules)):
@@ -330,16 +398,30 @@ def static_safety_check(engines, chip=None, filename="<input>", strict=True,
                 if (ki & ~kj) == 0 and ((mi ^ mj) & ki) == 0:
                     errors.append(f"{filename}:{rules[j]['lineno']}: [SHADOWED] engine {idx} rule #{j} hidden by rule #{i}")
 
-        # 4. Pad-aware timing margin check
-        tmr_vals = {1: ("tmr_a", eng["tmr_a"]), 2: ("tmr_b", eng["tmr_b"]), 3: ("tmr_c", eng["tmr_c"])}
-        for r in eng["rules"]:
-            if r["tmr_op"] in tmr_vals:
-                tname, tval = tmr_vals[r["tmr_op"]]
-                if tval < 2:
-                    errors.append(
-                        f"{filename}:{r['lineno']}: [PAD-TIMING] {tname}={tval} < 2 cycles "
-                        f"(min recommended for {pad_delay_ns:.0f}ns pad+mux={min_pad_cycles} cyc)"
-                    )
+        # 4. Pad-aware timing margin check (in sys_clk mode; tmr_src=1 counts codec bit ticks)
+        if eng["tmr_src"] == 0:
+            tmr_vals = {1: ("tmr_a", eng["tmr_a"]), 2: ("tmr_b", eng["tmr_b"]), 3: ("tmr_c", eng["tmr_c"])}
+            for r in eng["rules"]:
+                if r["tmr_op"] in tmr_vals:
+                    tname, tval = tmr_vals[r["tmr_op"]]
+                    if tval < 2:
+                        errors.append(
+                            f"{filename}:{r['lineno']}: [PAD-TIMING] {tname}={tval} < 2 cycles "
+                            f"(min recommended for {pad_delay_ns:.0f}ns pad+mux={min_pad_cycles} cyc)"
+                        )
+
+        # 5. DPLL / NCO lane & timing certificate
+        cc = eng["codec"]
+        if eng["tmr_src"] == 1 and idx not in (0, 1):
+            errors.append(f"{filename}: [CODEC-LANE] engine {idx} cannot use tmr_src=dpll/nco (only engines 0..1)")
+        if cc["enable"] and cc["rx_mode"] != 0:
+            per = cc["rate_cfg"] & 0xFF
+            smp = (cc["rate_cfg"] >> 8) & 0xFF
+            if per < 4 or smp >= per:
+                errors.append(
+                    f"{filename}: [PAD-TIMING] engine {idx} invalid DPLL window period={per}, sample={smp} "
+                    f"(require period >= 4 cycles & sample < period)"
+                )
 
     if errors and strict:
         raise CompileError("\n".join(errors))
@@ -351,9 +433,13 @@ def pack_bitstream(engines, chip=None) -> bytes:
         chip = default_chip()
     out = bytearray()
     for eng in engines:
+        # Pack 16 x 58-bit rules = 928 bits = 116 bytes LSB-first
+        rules_bits = 0
         for i in range(MAX_RULES):
             word = eng["rules"][i]["word"] if i < len(eng["rules"]) else 0
-            out.extend(word.to_bytes(7, "little"))
+            rules_bits |= (word & ((1 << 58) - 1)) << (i * 58)
+        out.extend(rules_bits.to_bytes(116, "little"))
+
         cfg0 = (
             (eng["enable"] & 1)
             | ((eng["dir_msb"] & 1) << 1)
@@ -366,11 +452,14 @@ def pack_bitstream(engines, chip=None) -> bytes:
             (eng["init_out"] & 7)
             | ((eng["flag_sel"] & 3) << 3)
             | ((eng["codec_ev_sel"] & 3) << 5)
+            | ((eng["tmr_src"] & 1) << 7)
         )
         for v in (eng["tmr_a"], eng["tmr_b"], eng["tmr_c"]):
             out.extend(v.to_bytes(2, "little"))
         out.append(cfg0)
         out.append(cfg1)
+        out.append(eng["match_val"] & 0xFF)
+        out.append(eng["match_mask"] & 0xFF)
 
     for idx in (0, 1):
         cc = engines[idx]["codec"]
@@ -386,12 +475,20 @@ def pack_bitstream(engines, chip=None) -> bytes:
             (cc["line_mode"] & 3)
             | ((cc["init_nrzi"] & 1) << 2)
             | ((cc["enable"] & 1) << 3)
+            | ((cc["rx_mode"] & 3) << 4)
+            | ((cc["rx_pin_sel"] & 3) << 6)
         )
         out.append(b4)
         out.append(b5)
+        out.extend((cc["rate_cfg"] & 0xFFFF).to_bytes(2, "little"))
 
+    g1 = (
+        (chip["trace_src"] & 3)
+        | ((chip.get("auto_trig_oe", 0) & 1) << 2)
+        | ((chip.get("auto_trig_flag0", 0) & 1) << 3)
+    )
     out.append(chip["pin_oe_mask"] & 0xFF)
-    out.append(chip["trace_src"] & 1)
+    out.append(g1)
     out.extend(b"\x00\x00")
     assert len(out) == BITSTREAM_BYTES, f"Expected {BITSTREAM_BYTES} bytes, got {len(out)}"
     return bytes(out)
@@ -409,7 +506,10 @@ def compile_text(text: str, filename: str = "<input>", check_safety: bool = True
 
 
 def format_report(engines, chip, clock_hz=60_000_000):
-    lines = [f"Micro-P4 v1.0 Timing & Resource Report @ {clock_hz/1e6:.1f} MHz (pin_oe_mask=0x{chip['pin_oe_mask']:02x})"]
+    lines = [
+        f"Rulewire Pad-Aware Timing & Resource Certificate @ {clock_hz/1e6:.1f} MHz "
+        f"(pin_oe_mask=0x{chip['pin_oe_mask']:02x}, trace_src={chip['trace_src']})"
+    ]
     for idx, eng in enumerate(engines):
         if not eng["enable"]:
             continue
@@ -418,16 +518,27 @@ def format_report(engines, chip, clock_hz=60_000_000):
             for n in ("tmr_a", "tmr_b", "tmr_c") if eng[n] > 0
         ) or "none"
         cc = eng["codec"]
-        cc_str = f"codec=ON(line={cc['line_mode']},stuff={cc['stuff_mode']},poly=0x{cc['crc_poly']:x})" if cc["enable"] else "codec=OFF"
+        if cc["enable"]:
+            if cc["rx_mode"]:
+                per, smp = cc["rate_cfg"] & 0xFF, (cc["rate_cfg"] >> 8) & 0xFF
+                cc_str = f"codec=RX(mode={cc['rx_mode']},per={per},smp={smp},stuff={cc['stuff_mode']},poly=0x{cc['crc_poly']:x})"
+            elif cc["rate_cfg"]:
+                baud = clock_hz * cc["rate_cfg"] / 65536.0
+                cc_str = f"codec=NCO({baud:.1f} Hz,inc={cc['rate_cfg']},poly=0x{cc['crc_poly']:x})"
+            else:
+                cc_str = f"codec=TX(line={cc['line_mode']},stuff={cc['stuff_mode']},poly=0x{cc['crc_poly']:x})"
+        else:
+            cc_str = "codec=OFF"
+        bm = f", match=0x{eng['match_val']:02x}/0x{eng['match_mask']:02x}" if eng["match_mask"] else ""
         lines.append(
             f"  ENG{idx}: {len(eng['rules']):2d}/16 rules, {len(eng['states']):2d}/16 states, "
-            f"od={eng['od_mode']}, pp={eng['pp_bidir']}, {cc_str}, timers=[{tmrs}]"
+            f"od={eng['od_mode']}, pp={eng['pp_bidir']}, tmr_src={eng['tmr_src']}{bm}, {cc_str}, timers=[{tmrs}]"
         )
     return "\n".join(lines)
 
 
 if __name__ == "__main__":
-    ap = argparse.ArgumentParser(description="Micro-P4 v1.0 Quad Protocol DSL Compiler")
+    ap = argparse.ArgumentParser(description="Rulewire Protocol DSL Compiler & Pad-Aware Static Verifier")
     ap.add_argument("input", help="Input .dsl file")
     ap.add_argument("-o", "--out", help="Output .hex file")
     ap.add_argument("--json", help="Output JSON summary")

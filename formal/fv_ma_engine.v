@@ -1,38 +1,42 @@
 /*
- * Formal verification harness for src/ma_engine.v (v1.0 Quad 56-bit rule engine).
+ * Formal verification harness for Rulewire src/ma_engine.v (58-bit rule engine).
  * Unbounded k-induction (prove) + cover reachability:
  *   1. Unconditional open-drain safety: whenever od_mode==1, bidir_out is ALWAYS 2'b00
  *      (even if pp_bidir==1 simultaneously).
  *   2. Output-enable interlock: bidir_oe is ALWAYS 2'b00 during cfg_hold, disabled engine,
  *      or when neither od_mode nor pp_bidir is enabled.
- *   3. Clean control gating: FIFO/flag/trace/codec strobes are ALWAYS 0 when !run_en.
+ *   3. Clean control gating: FIFO/flag/trace/codec/byte_eq strobes ALWAYS 0 when !run_en.
  *   4. Mutual exclusion: never simultaneously flag_set & flag_clr, nor crc_step & crc_shift_out.
- *   5. Non-vacuous cover reachability across open-drain, push-pull, FIFO, trace, and codec ops.
+ *   5. Non-vacuous cover reachability across open-drain, push-pull, byte_eq, FIFO, trace, codec.
  */
 `default_nettype none
 
 module fv_ma_engine (
-    input  wire         clk,
-    input  wire         rst_n,
-    input  wire         cfg_hold,
-    input  wire [959:0] cfg_flat,
-    input  wire [3:0]   ext_pins,
-    input  wire [3:0]   shared_flags,
-    input  wire         codec_stuff_hit,
-    input  wire         codec_crc_done,
-    input  wire         codec_crc_zero,
-    input  wire         codec_crc_out_bit,
-    input  wire         codec_stuff_val,
-    input  wire         tx_valid,
-    input  wire [7:0]   tx_data
+    input  wire          clk,
+    input  wire          rst_n,
+    input  wire          cfg_hold,
+    input  wire [1007:0] cfg_flat,
+    input  wire [3:0]    ext_pins,
+    input  wire [3:0]    shared_flags,
+    input  wire          codec_stuff_hit,
+    input  wire          codec_crc_done,
+    input  wire          codec_crc_zero,
+    input  wire          codec_crc_out_bit,
+    input  wire          codec_stuff_val,
+    input  wire          codec_dpll_tick,
+    input  wire          codec_rx_bit,
+    input  wire          codec_rx_en,
+    input  wire          tx_valid,
+    input  wire [7:0]    tx_data
 );
-    wire       tx_pop, rx_push, active;
+    wire       tx_pop, rx_push, active, byte_eq_out;
     wire [7:0] rx_data;
     wire [2:0] out_pins;
     wire [1:0] bidir_out, bidir_oe, tx_src_sel, rx_dst_sel;
     wire       flag_set, flag_clr, trace_trig;
     wire       wc_crc_step, wc_crc_shift_out, wc_crc_reset;
     wire       wc_bit_in, wc_stuff_strobe, wc_stuff_bit_in;
+    wire [3:0] sync2_out, sync3_out, dbg_state, dbg_win_idx;
 
     ma_engine dut (
         .clk               (clk),
@@ -46,6 +50,9 @@ module fv_ma_engine (
         .codec_crc_zero    (codec_crc_zero),
         .codec_crc_out_bit (codec_crc_out_bit),
         .codec_stuff_val   (codec_stuff_val),
+        .codec_dpll_tick   (codec_dpll_tick),
+        .codec_rx_bit      (codec_rx_bit),
+        .codec_rx_en       (codec_rx_en),
         .tx_valid          (tx_valid),
         .tx_data           (tx_data),
         .tx_pop            (tx_pop),
@@ -65,12 +72,17 @@ module fv_ma_engine (
         .wc_crc_reset      (wc_crc_reset),
         .wc_bit_in         (wc_bit_in),
         .wc_stuff_strobe   (wc_stuff_strobe),
-        .wc_stuff_bit_in   (wc_stuff_bit_in)
+        .wc_stuff_bit_in   (wc_stuff_bit_in),
+        .sync2_out         (sync2_out),
+        .sync3_out         (sync3_out),
+        .dbg_state         (dbg_state),
+        .dbg_win_idx       (dbg_win_idx),
+        .byte_eq_out       (byte_eq_out)
     );
 
-    wire eng_enable = cfg_flat[944];
-    wire od_mode    = cfg_flat[950];
-    wire pp_bidir   = cfg_flat[951];
+    wire eng_enable = cfg_flat[976];
+    wire od_mode    = cfg_flat[982];
+    wire pp_bidir   = cfg_flat[983];
 
     reg f_past_valid = 1'b0;
     always @(*) begin
@@ -99,6 +111,7 @@ module fv_ma_engine (
             assert(!wc_crc_shift_out);
             assert(!wc_crc_reset);
             assert(!wc_stuff_strobe);
+            assert(!byte_eq_out);
         end
 
         assert(!(flag_set && flag_clr));
@@ -124,6 +137,7 @@ module fv_ma_engine (
             cover(rst_n && !cfg_hold && trace_trig);
             cover(rst_n && !cfg_hold && wc_crc_step);
             cover(rst_n && !cfg_hold && wc_crc_shift_out);
+            cover(rst_n && !cfg_hold && byte_eq_out && active);
         end
     end
 endmodule
