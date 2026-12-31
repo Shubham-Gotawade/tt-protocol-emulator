@@ -140,5 +140,5 @@ Four electrical and operational safety guarantees are enforced unconditionally i
 | Milestone | Stdcell Util | Stdcell Count | Slow (`1.08V, 125°C`) Fmax / Setup | Typical (`1.20V, 25°C`) Fmax | Fast (`1.32V, -40°C`) Hold | Total Power | DRC / LVS / Ant | Post-PnR GLS (`GATES=yes`) |
 |---|---|---|---|---|---|---|---|---|
 | **v0.5 Baseline** (2 engines, Run `#4`, `v0.5-baseline-gls`) | **18.53%** | 10,921 | **77.40 MHz** (`+7.08 ns`) | **124.2 MHz** | **+0.103 ns** | 8.18 mW | **0 / 0 / 0** | **8/8 PASS** (local + CI) |
-| **v1.0 Quad** (4 engines + `wire_codec` + `pin_trace`, Run `#5`) | **54.73%** | 34,942 | **57.92 MHz** (`+2.73 ns` @ 20ns\*) | **91.67 MHz** | **+0.098 ns** | 23.58 mW | **0 / 0 / 0** | **13/13 local + 12/12 CI PASS** |
+| **v1.0 Quad** (4 engines + `wire_codec` + `pin_trace`, Run `#7`, `v1.0-rtl-freeze`) | **54.73%** | 34,942 | **57.92 MHz** (`+2.73 ns` @ 20 ns) | **91.67 MHz** | **+0.098 ns** | 23.58 mW | **0 / 0 / 0** | **13/13 local + 13/13 CI PASS** |
 <!-- PPA_TABLE_END -->

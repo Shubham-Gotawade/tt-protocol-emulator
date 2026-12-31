@@ -15,7 +15,7 @@
 
   <rect class="bg" x="0" y="0" width="1120" height="420" rx="12"/>
   <text class="title" x="28" y="34">Defense-in-Depth Verification &amp; IHP 130nm CMOS5L Silicon PPA Signoff</text>
-  <text class="sub" x="28" y="53">Every metric below is reproduced directly from make verify_all, make gls, and LibreLane Run #5 stats/metrics.csv</text>
+  <text class="sub" x="28" y="53">Every metric below is reproduced directly from make verify_all, make gls, and LibreLane Run #7 (v1.0-rtl-freeze) stats/metrics.csv</text>
 
   <!-- LEFT CARD: 5-LAYER VERIFICATION STACK -->
   <rect class="card" x="28" y="72" width="520" height="324"/>
@@ -68,7 +68,7 @@
   <text class="num" x="1030" y="175" fill="#7dd3fc">54.7%</text>
 
   <!-- Multi-Corner Fmax Bars (scale: 150 MHz = 240px -> 1.6px/MHz) -->
-  <text class="muted" x="588" y="212">v1.0 QUAD MULTI-CORNER TIMING (RUN #5 · 60 MHz TARGET LINE)</text>
+  <text class="muted" x="588" y="212">v1.0 QUAD MULTI-CORNER TIMING (RUN #7 · 60 MHz NOMINAL)</text>
 
   <!-- 60 MHz dashed reference line at x = 780 + 96 = 876 -->
   <line x1="876" y1="220" x2="876" y2="306" stroke="#f43f5e" stroke-width="1.2" stroke-dasharray="3 3"/>
@@ -84,7 +84,7 @@
   <rect x="780" y="252" width="147" height="16" rx="4" fill="#2dd4bf"/>
   <text class="num" x="1030" y="264">91.7</text>
 
-  <text class="lbl" x="588" y="290">Slow (1.08V, 125&#xB0;C)*</text>
+  <text class="lbl" x="588" y="290">Slow (1.08V, 125&#xB0;C)</text>
   <rect x="780" y="278" width="240" height="16" rx="4" fill="#1e293b"/>
   <rect x="780" y="278" width="93" height="16" rx="4" fill="#f59e0b"/>
   <text class="num" x="1030" y="290">57.9</text>

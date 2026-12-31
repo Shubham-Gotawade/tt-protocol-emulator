@@ -42,7 +42,7 @@ The routed `8×4` tile GDSII layout (`34,942` IHP 130nm CMOS5L standard cells, `
 |---|---|---|
 | **Interactive 3D GDS Viewer** | [**Open 3D Silicon View on GitHub Pages ↗**](https://shubham-gotawade.github.io/tt-protocol-emulator/) | Inspect metal layers M1–M5, standard-cell placement density, and power grid in 3D |
 | **Tiny Tapeout Datasheet** | [`docs/info.md`](docs/info.md) | 24-pin TT interface (`ui[7:0]`, `uo[7:0]`, `uio[7:0]`), 496-byte SPI shift chain |
-| **Routed Post-PnR Netlist** | [`gds` CI Action Run `#5`](../../actions/workflows/gds.yaml) | `54.73%` util · `91.67 MHz` typ · `23.58 mW` · `0` DRC / `0` LVS / `0` Ant · `13/13` local GLS PASS |
+| **Routed Post-PnR Netlist** | [`gds` CI Action Run `#7`](../../actions/workflows/gds.yaml) | `54.73%` util · `91.67 MHz` typ · `23.58 mW` · `0` DRC / `0` LVS / `0` Ant · `13/13` local + `13/13` CI GLS PASS |
 
 ---
 
@@ -106,10 +106,10 @@ Every protocol compiles to a deterministic **496-byte bitstream** and passes bot
 | Milestone | Stdcell Util | Stdcell Count | Slow (`1.08V, 125°C`) Fmax / Setup | Typical (`1.20V, 25°C`) Fmax | Fast (`1.32V, -40°C`) Hold | Total Power | DRC / LVS / Ant | Post-PnR GLS (`GATES=yes`) |
 |---|---|---|---|---|---|---|---|---|
 | **v0.5 Baseline** (2 engines, Run `#4`, `v0.5-baseline-gls`) | **18.53%** | 10,921 | **77.40 MHz** (`+7.08 ns`) | **124.2 MHz** | **+0.103 ns** | 8.18 mW | **0 / 0 / 0** | **8/8 PASS** (local + CI) |
-| **v1.0 Quad** (4 engines + `wire_codec` + `pin_trace`, Run `#5`) | **54.73%** | 34,942 | **57.92 MHz** (`+2.73 ns` @ 20ns\*) | **91.67 MHz** | **+0.098 ns** | 23.58 mW | **0 / 0 / 0** | **13/13 local + 12/12 CI PASS** |
+| **v1.0 Quad** (4 engines + `wire_codec` + `pin_trace`, Run `#7`, `v1.0-rtl-freeze`) | **54.73%** | 34,942 | **57.92 MHz** (`+2.73 ns` @ 20 ns) | **91.67 MHz** | **+0.098 ns** | 23.58 mW | **0 / 0 / 0** | **13/13 local + 13/13 CI PASS** |
 <!-- PPA_TABLE_END -->
 
-*\*Note on Run `#5` Slow Corner: Run `#5` hardened against Tiny Tapeout's default `CLOCK_PERIOD: 20 ns` (`50 MHz`), closing with `+2.73 ns` positive slack (`57.92 MHz` worst-case `1.08V, 125°C` and `91.67 MHz` typical `1.20V, 25°C`). Run `#6` updates `src/config.json` to `CLOCK_PERIOD: 16.5 ns` (`60.6 MHz`) with zero RTL changes to close >60 MHz across all corners.*
+*Frozen at tag `v1.0-rtl-freeze` (Run `#7`, `CLOCK_PERIOD: 20 ns`): closes `+2.73 ns` positive setup slack in worst-case slow corner (`57.92 MHz` @ `1.08V, 125°C`), `91.67 MHz` at typical room temperature (`1.20V, 25°C`), and `138.90 MHz` fast (`1.32V, -40°C`). An experimental `16.5 ns` run (`#6`) reached `58.12 MHz` slow before reverting to the clean `20 ns` signoff baseline.*
 
 ---
 
