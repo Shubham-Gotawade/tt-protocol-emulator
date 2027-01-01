@@ -7,6 +7,11 @@
  *
  * Architecture:
  *   - 4 parallel 16-rule x 58-bit Match-Action engines (64 parallel rules/cycle)
+ *   - Hitless Per-Engine Partial Reconfiguration (SPI cmd 0x09 <target>):
+ *       target 0: full 524 B chip load (legacy default on reset)
+ *       target 1..4: 126 B ENG0..ENG3 live hot-swap (other 3 engines, FIFOs,
+ *                    DPLLs, shared_flags, and pin_trace stay running at 60 MHz)
+ *       target 5..6: 134 B ENG0+WC0 / ENG1+WC1 live hot-swap
  *   - 1-cycle masked byte/address matcher (byte_eq) per engine
  *   - 2 x 16-byte Host FIFOs (TX/RX) + 2 x 8-byte Token FIFOs (TOK0/TOK1)
  *   - 2 bidirectional wire_codec lanes (CRC-5/8/15/16/32, TX/RX bit-stuffing,
@@ -19,6 +24,65 @@
 `default_nettype none
 
 /* verilator lint_off DECLFILENAME */
+// =============================================================================
+// Formally Proved Partial Reconfiguration Isolation & Pad-Safety Guard
+// =============================================================================
+module reconfig_guard (
+    input  wire       clk,
+    input  wire       rst_n,
+    input  wire       cfg_en,
+    input  wire [2:0] cfg_target,
+    input  wire [7:0] raw_uio_oe,
+    input  wire [7:0] pin_oe_mask,
+    input  wire [2:0] eng0_raw_out,
+    input  wire [2:0] eng1_raw_out,
+    output wire       full_cfg,
+    output wire       e0_cfg,
+    output wire       e1_cfg,
+    output wire       e2_cfg,
+    output wire       e3_cfg,
+    output wire       wc0_cfg_en,
+    output wire       wc1_cfg_en,
+    output wire [7:0] safe_uio_oe,
+    output wire       oe_violation,
+    output wire [2:0] eng0_final_out,
+    output wire [2:0] eng1_final_out
+);
+    // Illegal target 3'd7 safely falls back to full-chip hold (3'd0).
+    wire is_full = (cfg_target == 3'd0) || (cfg_target == 3'd7);
+
+    assign full_cfg   = cfg_en && is_full;
+    assign e0_cfg     = cfg_en && (is_full || (cfg_target == 3'd1) || (cfg_target == 3'd5));
+    assign e1_cfg     = cfg_en && (is_full || (cfg_target == 3'd2) || (cfg_target == 3'd6));
+    assign e2_cfg     = cfg_en && (is_full || (cfg_target == 3'd3));
+    assign e3_cfg     = cfg_en && (is_full || (cfg_target == 3'd4));
+    assign wc0_cfg_en = cfg_en && (is_full || (cfg_target == 3'd5));
+    assign wc1_cfg_en = cfg_en && (is_full || (cfg_target == 3'd6));
+
+    // Per-engine bidirectional OE isolation: halted slice is unconditionally Hi-Z.
+    wire [7:0] active_mask  = {{2{!e3_cfg}}, {2{!e2_cfg}}, {2{!e1_cfg}}, {2{!e0_cfg}}};
+    wire [7:0] gated_uio_oe = raw_uio_oe & active_mask;
+    assign safe_uio_oe      = gated_uio_oe & pin_oe_mask;
+    assign oe_violation     = |(gated_uio_oe & ~pin_oe_mask);
+
+    // Glitch-free dedicated output hold during live per-engine partial reconfig.
+    reg [2:0] eng0_out_hold;
+    reg [2:0] eng1_out_hold;
+
+    always @(posedge clk or negedge rst_n) begin
+        if (!rst_n) begin
+            eng0_out_hold <= 3'd0;
+            eng1_out_hold <= 3'd0;
+        end else begin
+            if (!e0_cfg) eng0_out_hold <= eng0_raw_out;
+            if (!e1_cfg) eng1_out_hold <= eng1_raw_out;
+        end
+    end
+
+    assign eng0_final_out = (e0_cfg && !full_cfg) ? eng0_out_hold : eng0_raw_out;
+    assign eng1_final_out = (e1_cfg && !full_cfg) ? eng1_out_hold : eng1_raw_out;
+endmodule
+
 module tt_um_shubham_gotawade_proto (
     input  wire [7:0] ui_in,    // Dedicated inputs
     output wire [7:0] uo_out,   // Dedicated outputs
@@ -57,7 +121,7 @@ module tt_um_shubham_gotawade_proto (
     wire data_en_rise =  host_s2[3] & ~host_s3[3];
 
     // -------------------------------------------------------------------------
-    // 2. 4,192-Bit Serial Configuration Shift Chain (524 bytes, LSB-first)
+    // 2. Partitioned 4,192-Bit Serial Configuration Chain (524 B, LSB-first)
     //    [1007:0]    Engine 0 (126 B)
     //    [2015:1008] Engine 1 (126 B)
     //    [3023:2016] Engine 2 (126 B)
@@ -67,13 +131,31 @@ module tt_um_shubham_gotawade_proto (
     //    [4191:4160] Global config: [4167:4160]=pin_oe_mask, [4169:4168]=trace_src,
     //                               [4170]=auto_trig_oe, [4171]=auto_trig_flag0
     // -------------------------------------------------------------------------
+    reg [2:0]    cfg_target;
     reg [4191:0] cfg_chain;
+
+    wire full_cfg, e0_cfg, e1_cfg, e2_cfg, e3_cfg, wc0_cfg_en, wc1_cfg_en;
+
+    wire e0_sin  = (cfg_target == 3'd1) ? mosi_s2 :
+                   (cfg_target == 3'd5) ? cfg_chain[4032] : cfg_chain[1008];
+    wire e1_sin  = (cfg_target == 3'd2) ? mosi_s2 :
+                   (cfg_target == 3'd6) ? cfg_chain[4096] : cfg_chain[2016];
+    wire e2_sin  = (cfg_target == 3'd3) ? mosi_s2 : cfg_chain[3024];
+    wire e3_sin  = (cfg_target == 3'd4) ? mosi_s2 : cfg_chain[4032];
+    wire wc0_sin = (cfg_target == 3'd5) ? mosi_s2 : cfg_chain[4096];
+    wire wc1_sin = (cfg_target == 3'd6) ? mosi_s2 : cfg_chain[4160];
 
     always @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin
             cfg_chain <= 4192'd0;
-        end else if (cfg_en && sclk_rise) begin
-            cfg_chain <= {mosi_s2, cfg_chain[4191:1]};
+        end else if (sclk_rise) begin
+            if (e0_cfg)     cfg_chain[1007:0]    <= {e0_sin,  cfg_chain[1007:1]};
+            if (e1_cfg)     cfg_chain[2015:1008] <= {e1_sin,  cfg_chain[2015:1009]};
+            if (e2_cfg)     cfg_chain[3023:2016] <= {e2_sin,  cfg_chain[3023:2017]};
+            if (e3_cfg)     cfg_chain[4031:3024] <= {e3_sin,  cfg_chain[4031:3025]};
+            if (wc0_cfg_en) cfg_chain[4095:4032] <= {wc0_sin, cfg_chain[4095:4033]};
+            if (wc1_cfg_en) cfg_chain[4159:4096] <= {wc1_sin, cfg_chain[4159:4097]};
+            if (full_cfg)   cfg_chain[4191:4160] <= {mosi_s2, cfg_chain[4191:4161]};
         end
     end
 
@@ -115,6 +197,7 @@ module tt_um_shubham_gotawade_proto (
     //   cmd 0x06: read trace_trig_ts[15:8]
     //   cmd 0x07: re-arm pin_trace & clear sticky oe_fault
     //   cmd 0x08: software-trigger pin_trace
+    //   cmd 0x09: select hitless partial reconfig target (Byte 1[2:0]=0..6; MISO=prev)
     reg [4:0] host_bit_cnt;
     reg [6:0] host_mosi_sr;
     reg [7:0] host_miso_sr;
@@ -140,6 +223,7 @@ module tt_um_shubham_gotawade_proto (
 
     always @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin
+            cfg_target      <= 3'd0;
             host_bit_cnt    <= 5'd0;
             host_mosi_sr    <= 7'd0;
             host_miso_sr    <= 8'd0;
@@ -174,6 +258,9 @@ module tt_um_shubham_gotawade_proto (
                         if ((host_cmd[7:2] == 6'd0) && host_cmd[0]) begin
                             host_tx_push_r <= 1'b1;
                             host_tx_din_r  <= {host_mosi_sr[6:0], mosi_s2};
+                        end else if (host_cmd == 8'h09) begin
+                            cfg_target <= ({host_mosi_sr[1:0], mosi_s2} == 3'd7)
+                                          ? 3'd0 : {host_mosi_sr[1:0], mosi_s2};
                         end
                         host_bit_cnt <= 5'd16;
                     end else if (host_bit_cnt < 5'd16) begin
@@ -195,6 +282,8 @@ module tt_um_shubham_gotawade_proto (
                         end else if (host_cmd == 8'h08) begin
                             host_miso_sr    <= status_byte;
                             trace_sw_trig_r <= 1'b1;
+                        end else if (host_cmd == 8'h09) begin
+                            host_miso_sr <= {5'd0, cfg_target};
                         end else begin
                             host_miso_sr <= host_rx_dout;
                             if ((host_cmd[7:2] == 6'd0) && host_cmd[1]) begin
@@ -240,21 +329,25 @@ module tt_um_shubham_gotawade_proto (
     wire [3:0] e3_s2, e3_s3, e3_dstate, e3_dwidx;
     wire       e3_wc_step, e3_wc_shout, e3_wc_rst, e3_wc_bin, e3_wc_sstrb, e3_wc_sbit;
 
-    // Shared 4-bit Event/Flag Register Update (1-cycle engine-to-engine sync)
+    // Shared 4-bit Event/Flag Register Update (per-engine clear on partial reconfig)
     always @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin
             shared_flags <= 4'd0;
-        end else if (cfg_en) begin
+        end else if (full_cfg) begin
             shared_flags <= 4'd0;
         end else begin
-            if (e0_fset)      shared_flags[0] <= 1'b1;
-            else if (e0_fclr) shared_flags[0] <= 1'b0;
-            if (e1_fset)      shared_flags[1] <= 1'b1;
-            else if (e1_fclr) shared_flags[1] <= 1'b0;
-            if (e2_fset)      shared_flags[2] <= 1'b1;
-            else if (e2_fclr) shared_flags[2] <= 1'b0;
-            if (e3_fset)      shared_flags[3] <= 1'b1;
-            else if (e3_fclr) shared_flags[3] <= 1'b0;
+            if (e0_cfg)           shared_flags[0] <= 1'b0;
+            else if (e0_fset)     shared_flags[0] <= 1'b1;
+            else if (e0_fclr)     shared_flags[0] <= 1'b0;
+            if (e1_cfg)           shared_flags[1] <= 1'b0;
+            else if (e1_fset)     shared_flags[1] <= 1'b1;
+            else if (e1_fclr)     shared_flags[1] <= 1'b0;
+            if (e2_cfg)           shared_flags[2] <= 1'b0;
+            else if (e2_fset)     shared_flags[2] <= 1'b1;
+            else if (e2_fclr)     shared_flags[2] <= 1'b0;
+            if (e3_cfg)           shared_flags[3] <= 1'b0;
+            else if (e3_fset)     shared_flags[3] <= 1'b1;
+            else if (e3_fclr)     shared_flags[3] <= 1'b0;
         end
     end
 
@@ -300,26 +393,27 @@ module tt_um_shubham_gotawade_proto (
     wire tok1_push_w = e0_psh_t1 || e1_psh_t1 || e2_psh_t1 || e3_psh_t1;
     wire [7:0] tok1_din_w = e0_psh_t1 ? e0_rxd : e1_psh_t1 ? e1_rxd : e2_psh_t1 ? e2_rxd : e3_rxd;
 
+    // FIFOs clear only on full-chip load (preserving live buffers during partial hot-swap)
     sync_fifo #(.DEPTH(16), .ADDR_W(4)) u_host_tx_fifo (
-        .clk(clk), .rst_n(rst_n), .clear(cfg_en),
+        .clk(clk), .rst_n(rst_n), .clear(full_cfg),
         .push(host_tx_push_r), .din(host_tx_din_r), .pop(host_tx_pop_w),
         .dout(host_tx_dout), .valid(host_tx_valid), .full(host_tx_full), .count(host_tx_count)
     );
 
     sync_fifo #(.DEPTH(16), .ADDR_W(4)) u_host_rx_fifo (
-        .clk(clk), .rst_n(rst_n), .clear(cfg_en),
+        .clk(clk), .rst_n(rst_n), .clear(full_cfg),
         .push(host_rx_push_w), .din(host_rx_din_w), .pop(host_rx_pop_r),
         .dout(host_rx_dout), .valid(host_rx_valid), .full(host_rx_full), .count(host_rx_count)
     );
 
     sync_fifo #(.DEPTH(8), .ADDR_W(3)) u_tok0_fifo (
-        .clk(clk), .rst_n(rst_n), .clear(cfg_en),
+        .clk(clk), .rst_n(rst_n), .clear(full_cfg),
         .push(tok0_push_w), .din(tok0_din_w), .pop(tok0_pop_w),
         .dout(tok0_dout), .valid(tok0_valid), .full(tok0_full), .count(tok0_count)
     );
 
     sync_fifo #(.DEPTH(8), .ADDR_W(3)) u_tok1_fifo (
-        .clk(clk), .rst_n(rst_n), .clear(cfg_en),
+        .clk(clk), .rst_n(rst_n), .clear(full_cfg),
         .push(tok1_push_w), .din(tok1_din_w), .pop(tok1_pop_w),
         .dout(tok1_dout), .valid(tok1_valid), .full(tok1_full), .count(tok1_count)
     );
@@ -336,7 +430,7 @@ module tt_um_shubham_gotawade_proto (
     wire       wc0_en = wc0_cfg[43];
 
     wire_codec u_wc0 (
-        .clk(clk), .rst_n(rst_n), .cfg_hold(cfg_en),
+        .clk(clk), .rst_n(rst_n), .cfg_hold(wc0_cfg_en),
         .crc_poly(wc0_cfg[31:0]), .crc_wsel(wc0_cfg[34:32]),
         .crc_lsb(wc0_cfg[35]), .crc_init_ones(wc0_cfg[36]), .crc_xor_out(wc0_cfg[37]),
         .stuff_mode(wc0_cfg[39:38]), .line_mode(wc0_cfg[41:40]), .init_nrzi(wc0_cfg[42]),
@@ -357,7 +451,7 @@ module tt_um_shubham_gotawade_proto (
     wire       wc1_en = wc1_cfg[43];
 
     wire_codec u_wc1 (
-        .clk(clk), .rst_n(rst_n), .cfg_hold(cfg_en),
+        .clk(clk), .rst_n(rst_n), .cfg_hold(wc1_cfg_en),
         .crc_poly(wc1_cfg[31:0]), .crc_wsel(wc1_cfg[34:32]),
         .crc_lsb(wc1_cfg[35]), .crc_init_ones(wc1_cfg[36]), .crc_xor_out(wc1_cfg[37]),
         .stuff_mode(wc1_cfg[39:38]), .line_mode(wc1_cfg[41:40]), .init_nrzi(wc1_cfg[42]),
@@ -376,7 +470,7 @@ module tt_um_shubham_gotawade_proto (
     // 6. Quad Parallel Match-Action Wire Engines
     // -------------------------------------------------------------------------
     ma_engine u_eng0 (
-        .clk(clk), .rst_n(rst_n), .cfg_hold(cfg_en),
+        .clk(clk), .rst_n(rst_n), .cfg_hold(e0_cfg),
         .cfg_flat(cfg_chain[1007:0]),
         .ext_pins({uio_in[1:0], ui_in[5:4]}),
         .shared_flags(shared_flags),
@@ -397,7 +491,7 @@ module tt_um_shubham_gotawade_proto (
     );
 
     ma_engine u_eng1 (
-        .clk(clk), .rst_n(rst_n), .cfg_hold(cfg_en),
+        .clk(clk), .rst_n(rst_n), .cfg_hold(e1_cfg),
         .cfg_flat(cfg_chain[2015:1008]),
         .ext_pins({uio_in[3:2], ui_in[7:6]}),
         .shared_flags(shared_flags),
@@ -418,7 +512,7 @@ module tt_um_shubham_gotawade_proto (
     );
 
     ma_engine u_eng2 (
-        .clk(clk), .rst_n(rst_n), .cfg_hold(cfg_en),
+        .clk(clk), .rst_n(rst_n), .cfg_hold(e2_cfg),
         .cfg_flat(cfg_chain[3023:2016]),
         .ext_pins({uio_in[5:4], ui_in[5:4]}),
         .shared_flags(shared_flags),
@@ -438,7 +532,7 @@ module tt_um_shubham_gotawade_proto (
     );
 
     ma_engine u_eng3 (
-        .clk(clk), .rst_n(rst_n), .cfg_hold(cfg_en),
+        .clk(clk), .rst_n(rst_n), .cfg_hold(e3_cfg),
         .cfg_flat(cfg_chain[4031:3024]),
         .ext_pins({uio_in[7:6], ui_in[7:6]}),
         .shared_flags(shared_flags),
@@ -458,20 +552,33 @@ module tt_um_shubham_gotawade_proto (
     );
 
     // -------------------------------------------------------------------------
-    // 7. Hardware Pin-Ownership Guard & 24-Pin Output Mapping
+    // 7. Formally Proved Partial Reconfig Isolation & 24-Pin Output Mapping
     // -------------------------------------------------------------------------
-    wire [2:0] eng0_final_out = wc0_en ? wc0_wire_out : e0_out;
-    wire [2:0] eng1_final_out = wc1_en ? wc1_wire_out : e1_out;
+    wire [2:0] eng0_raw_out = wc0_en ? wc0_wire_out : e0_out;
+    wire [2:0] eng1_raw_out = wc1_en ? wc1_wire_out : e1_out;
+    wire [2:0] eng0_final_out, eng1_final_out;
 
     wire [7:0] raw_uio_oe   = {e3_boe, e2_boe, e1_boe, e0_boe};
     wire [7:0] raw_uio_out  = {e3_bout, e2_bout, e1_bout, e0_bout};
-    wire [7:0] safe_uio_oe  = cfg_en ? 8'd0 : (raw_uio_oe & pin_oe_mask);
-    wire       oe_violation = (!cfg_en) && (|(raw_uio_oe & ~pin_oe_mask));
+    wire [7:0] safe_uio_oe;
+    wire       oe_violation;
+
+    reconfig_guard u_reconfig_guard (
+        .clk(clk), .rst_n(rst_n),
+        .cfg_en(cfg_en), .cfg_target(cfg_target),
+        .raw_uio_oe(raw_uio_oe), .pin_oe_mask(pin_oe_mask),
+        .eng0_raw_out(eng0_raw_out), .eng1_raw_out(eng1_raw_out),
+        .full_cfg(full_cfg),
+        .e0_cfg(e0_cfg), .e1_cfg(e1_cfg), .e2_cfg(e2_cfg), .e3_cfg(e3_cfg),
+        .wc0_cfg_en(wc0_cfg_en), .wc1_cfg_en(wc1_cfg_en),
+        .safe_uio_oe(safe_uio_oe), .oe_violation(oe_violation),
+        .eng0_final_out(eng0_final_out), .eng1_final_out(eng1_final_out)
+    );
 
     always @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin
             oe_fault <= 1'b0;
-        end else if (cfg_en) begin
+        end else if (full_cfg) begin
             oe_fault <= 1'b0;
         end else if (oe_fault_clr_r) begin
             oe_fault <= 1'b0;
@@ -491,6 +598,7 @@ module tt_um_shubham_gotawade_proto (
 
     // -------------------------------------------------------------------------
     // 8. 64x16-Bit 4-Mode Triggered Pin-Trace & Live Rule Profiler
+    //    Remains armed across partial hot-swaps to capture live reconfig events!
     // -------------------------------------------------------------------------
     reg [15:0] trace_sample;
     always @(*) begin
@@ -509,7 +617,7 @@ module tt_um_shubham_gotawade_proto (
                           (auto_trig_flag0 && e0_fset);
 
     pin_trace u_pin_trace (
-        .clk(clk), .rst_n(rst_n), .cfg_hold(cfg_en),
+        .clk(clk), .rst_n(rst_n), .cfg_hold(full_cfg),
         .sample_in(trace_sample),
         .trig_in(any_trace_trig),
         .rearm(trace_rearm_r),

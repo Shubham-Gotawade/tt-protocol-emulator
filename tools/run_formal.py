@@ -34,7 +34,7 @@ def run_task(name: str, mode: str, depth: int, top: str, src_files: list[str], e
         f"[files]\n{file_paths}\n"
     )
     tag = f"PROVE ({engine})" if mode == "prove" else f"{mode.upper()} (d={depth})"
-    print(f"RUN : formal/{name:12s} [{tag:22s}] ...", end=" ", flush=True)
+    print(f"RUN : formal/{name:16s} [{tag:22s}] ...", end=" ", flush=True)
     t0 = time.monotonic()
 
     with tempfile.TemporaryDirectory(prefix=f"sby_{name}_{mode}_") as td:
@@ -65,14 +65,16 @@ def main():
         sys.exit(1)
     smt = detect_smt_engine()
     tasks = [
-        ("sync_fifo",  "bmc",   14, "fv_sync_fifo",  ["src/sync_fifo.v",  "formal/fv_sync_fifo.v"],  smt),
-        ("sync_fifo",  "cover", 14, "fv_sync_fifo",  ["src/sync_fifo.v",  "formal/fv_sync_fifo.v"],  smt),
-        ("ma_engine",  "prove", 10, "fv_ma_engine",  ["src/ma_engine.v",  "formal/fv_ma_engine.v"],  smt),
-        ("ma_engine",  "cover", 10, "fv_ma_engine",  ["src/ma_engine.v",  "formal/fv_ma_engine.v"],  smt),
-        ("wire_codec", "prove", 10, "fv_wire_codec", ["src/wire_codec.v", "formal/fv_wire_codec.v"], smt),
-        ("wire_codec", "cover", 14, "fv_wire_codec", ["src/wire_codec.v", "formal/fv_wire_codec.v"], smt),
-        ("pin_trace",  "prove",  8, "fv_pin_trace",  ["src/pin_trace.v",  "formal/fv_pin_trace.v"],  "abc pdr"),
-        ("pin_trace",  "cover", 36, "fv_pin_trace",  ["src/pin_trace.v",  "formal/fv_pin_trace.v"],  smt),
+        ("sync_fifo",        "bmc",   14, "fv_sync_fifo",        ["src/sync_fifo.v",  "formal/fv_sync_fifo.v"],        smt),
+        ("sync_fifo",        "cover", 14, "fv_sync_fifo",        ["src/sync_fifo.v",  "formal/fv_sync_fifo.v"],        smt),
+        ("ma_engine",        "prove", 10, "fv_ma_engine",        ["src/ma_engine.v",  "formal/fv_ma_engine.v"],        smt),
+        ("ma_engine",        "cover", 10, "fv_ma_engine",        ["src/ma_engine.v",  "formal/fv_ma_engine.v"],        smt),
+        ("wire_codec",       "prove", 10, "fv_wire_codec",       ["src/wire_codec.v", "formal/fv_wire_codec.v"],       smt),
+        ("wire_codec",       "cover", 14, "fv_wire_codec",       ["src/wire_codec.v", "formal/fv_wire_codec.v"],       smt),
+        ("pin_trace",        "prove",  8, "fv_pin_trace",        ["src/pin_trace.v",  "formal/fv_pin_trace.v"],        "abc pdr"),
+        ("pin_trace",        "cover", 36, "fv_pin_trace",        ["src/pin_trace.v",  "formal/fv_pin_trace.v"],        smt),
+        ("partial_reconfig", "prove", 10, "fv_partial_reconfig", ["src/project.v",    "formal/fv_partial_reconfig.v"], smt),
+        ("partial_reconfig", "cover", 12, "fv_partial_reconfig", ["src/project.v",    "formal/fv_partial_reconfig.v"], smt),
     ]
     ok = True
     for t in tasks:

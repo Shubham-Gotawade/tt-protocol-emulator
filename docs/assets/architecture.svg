@@ -1,211 +1,178 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 620" width="1120" height="620">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 620" width="1120" height="620" role="img" aria-label="Rulewire 60 MHz Match-Action Protocol ASIC Microarchitecture">
   <defs>
     <style>
-      .bg { fill: #0d1117; }
-      .frame { fill: #111722; stroke: #2b3545; stroke-width: 1.5; rx: 10; }
-      .box { fill: #161e2c; stroke: #334155; stroke-width: 1.25; rx: 7; }
-      .box-blue { fill: #0f1d2e; stroke: #38bdf8; stroke-width: 1.4; rx: 7; }
-      .box-ind { fill: #171933; stroke: #818cf8; stroke-width: 1.4; rx: 7; }
-      .box-teal { fill: #0f2424; stroke: #2dd4bf; stroke-width: 1.4; rx: 7; }
-      .box-amber { fill: #241b0e; stroke: #f59e0b; stroke-width: 1.4; rx: 7; }
-      .box-rose { fill: #26121b; stroke: #f43f5e; stroke-width: 1.4; rx: 7; }
-      .box-green { fill: #0f2419; stroke: #22c55e; stroke-width: 1.4; rx: 7; }
-      .title { fill: #f1f5f9; font: 700 18px system-ui, -apple-system, Segoe UI, sans-serif; }
-      .subtitle { fill: #94a3b8; font: 500 11.5px ui-monospace, Menlo, Consolas, monospace; }
-      .hd { fill: #f8fafc; font: 700 12.5px system-ui, -apple-system, Segoe UI, sans-serif; }
-      .hd-blue { fill: #7dd3fc; font: 700 12.5px system-ui, -apple-system, Segoe UI, sans-serif; }
-      .hd-ind { fill: #a5b4fc; font: 700 12.5px system-ui, -apple-system, Segoe UI, sans-serif; }
-      .hd-teal { fill: #5eead4; font: 700 12.5px system-ui, -apple-system, Segoe UI, sans-serif; }
-      .hd-amber { fill: #fcd34d; font: 700 12.5px system-ui, -apple-system, Segoe UI, sans-serif; }
-      .hd-rose { fill: #fda4af; font: 700 12.5px system-ui, -apple-system, Segoe UI, sans-serif; }
-      .hd-green { fill: #86efac; font: 700 12.5px system-ui, -apple-system, Segoe UI, sans-serif; }
-      .lbl { fill: #cbd5e1; font: 500 11px ui-monospace, Menlo, Consolas, monospace; }
-      .muted { fill: #8b9bb4; font: 500 10.5px ui-monospace, Menlo, Consolas, monospace; }
-      .pin { fill: #e2e8f0; font: 600 11px ui-monospace, Menlo, Consolas, monospace; }
-      .wire { fill: none; stroke: #475569; stroke-width: 1.6; }
-      .wire-blue { fill: none; stroke: #38bdf8; stroke-width: 1.7; }
-      .wire-teal { fill: none; stroke: #2dd4bf; stroke-width: 1.6; }
-      .wire-amber { fill: none; stroke: #f59e0b; stroke-width: 1.6; }
-      .wire-rose { fill: none; stroke: #f43f5e; stroke-width: 1.5; stroke-dasharray: 5 3; }
-      .badge-bg { fill: #1e293b; stroke: #334155; stroke-width: 1; rx: 4; }
+      .bg { fill: #F5F2EB; }
+      .card { fill: #FAF8F3; stroke: #2B3038; stroke-width: 1.4; }
+      .card-copper { fill: #FDF7F4; stroke: #B84A24; stroke-width: 1.8; }
+      .card-cyan { fill: #F3F8FA; stroke: #175A76; stroke-width: 1.8; }
+      .card-forest { fill: #F3F9F6; stroke: #246147; stroke-width: 1.8; }
+      .pill { fill: #EBE6DC; stroke: #C8C1B4; stroke-width: 1; }
+      .title { font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 20px; font-weight: 700; fill: #141619; }
+      .subtitle { font-family: "IBM Plex Sans", -apple-system, sans-serif; font-size: 13px; fill: #4A505A; }
+      .h { font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 13px; font-weight: 700; fill: #141619; }
+      .h-copper { font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 13px; font-weight: 700; fill: #B84A24; }
+      .h-cyan { font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 13px; font-weight: 700; fill: #175A76; }
+      .h-forest { font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 13px; font-weight: 700; fill: #246147; }
+      .b { font-family: "IBM Plex Sans", -apple-system, sans-serif; font-size: 11.5px; fill: #3B4048; }
+      .m { font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 11px; fill: #4A505A; }
+      .edge { fill: none; stroke: #4A505A; stroke-width: 1.6; }
+      .edge-copper { fill: none; stroke: #B84A24; stroke-width: 2; }
+      .edge-cyan { fill: none; stroke: #175A76; stroke-width: 2; }
+      .edge-forest { fill: none; stroke: #246147; stroke-width: 2; }
     </style>
-    <marker id="arr" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#64748b"/>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 9 5 L 0 9 z" fill="#4A505A"/>
     </marker>
-    <marker id="arr-b" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#38bdf8"/>
+    <marker id="arrow-copper" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 9 5 L 0 9 z" fill="#B84A24"/>
     </marker>
-    <marker id="arr-t" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#2dd4bf"/>
+    <marker id="arrow-cyan" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 9 5 L 0 9 z" fill="#175A76"/>
     </marker>
-    <marker id="arr-a" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#f59e0b"/>
-    </marker>
-    <marker id="arr-r" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#f43f5e"/>
+    <marker id="arrow-forest" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 9 5 L 0 9 z" fill="#246147"/>
     </marker>
   </defs>
 
-  <!-- Canvas Background -->
-  <rect class="bg" x="0" y="0" width="1120" height="620" rx="12"/>
+  <rect class="bg" x="0" y="0" width="1120" height="620" rx="6"/>
 
   <!-- Header -->
-  <text class="title" x="28" y="36">Micro-P4 v1.0 Quad — Silicon Microarchitecture</text>
-  <text class="subtitle" x="28" y="55">tt_um_shubham_gotawade_proto  |  IHP 130nm CMOS5L  |  8x4 Tiles (1.208 mm&#xB2;)  |  60.0 MHz  |  64 Parallel 56-bit Rules/Cycle</text>
+  <text class="title" x="30" y="42">Rulewire — 60.0 MHz Match-Action Protocol ASIC Microarchitecture</text>
+  <text class="subtitle" x="30" y="64">tt_um_shubham_gotawade_proto · IHP 130nm CMOS5L (8×4 Tiles, 1.208 mm²) · 100% Pure Synchronous DFFs · Zero Latches · Zero SRAM Macros</text>
 
-  <!-- Top-right silicon tags -->
-  <rect class="badge-bg" x="855" y="18" width="114" height="24"/>
-  <text class="lbl" x="867" y="34" fill="#86efac">54.73% Util</text>
-  <rect class="badge-bg" x="978" y="18" width="114" height="24"/>
-  <text class="lbl" x="990" y="34" fill="#7dd3fc">34,942 Cells</text>
+  <rect class="pill" x="780" y="20" width="146" height="26" rx="3"/>
+  <text class="m" x="792" y="37" fill="#B84A24" font-weight="700">64 RULES / CYCLE</text>
+  <rect class="pill" x="936" y="20" width="154" height="26" rx="3"/>
+  <text class="m" x="949" y="37" fill="#246147" font-weight="700">HITLESS RECONFIG</text>
 
-  <!-- ASIC Boundary Frame -->
-  <rect class="frame" x="150" y="72" width="815" height="524"/>
-  <text class="muted" x="166" y="92">ASIC DIE BOUNDARY (ZERO SRAM MACROS · 100% STANDARD-CELL CMOS5L)</text>
+  <!-- Die Boundary -->
+  <rect x="24" y="84" width="1072" height="512" rx="4" fill="none" stroke="#9B9589" stroke-dasharray="6 4" stroke-width="1.2"/>
+  <text class="m" x="36" y="102">SYNCHRONOUS 60.0 MHz DOMAIN (16.667 ns PERIOD · 2-FF SYNC ON ALL EXTERNAL PINS)</text>
 
-  <!-- LEFT EXTERNAL PINS -->
-  <rect class="box" x="18" y="108" width="114" height="106"/>
-  <text class="hd" x="30" y="128">HOST SPI</text>
-  <text class="pin" x="30" y="148">ui[0] CFG_EN</text>
-  <text class="pin" x="30" y="164">ui[1] SCLK</text>
-  <text class="pin" x="30" y="180">ui[2] MOSI</text>
-  <text class="pin" x="30" y="196">ui[3] DATA_EN</text>
+  <!-- Left Column: Host SPI + Partitioned Cfg Chain + FIFOs -->
+  <rect class="card" x="42" y="118" width="236" height="108" rx="3"/>
+  <text class="h" x="56" y="140">HOST SPI &amp; CMD FSM</text>
+  <text class="b" x="56" y="160">• 2-FF sync ui[3:0] (CFG/SCLK/MOSI/DATA)</text>
+  <text class="b" x="56" y="177">• cmd 0x00..0x08: FIFO, trace, ts, rearm</text>
+  <text class="b" x="56" y="194">• cmd 0x09 &lt;0..6&gt;: live slice target select</text>
+  <text class="b" x="56" y="211">• MISO Byte 0: live 8-bit status_byte</text>
 
-  <rect class="box" x="18" y="234" width="114" height="78"/>
-  <text class="hd" x="30" y="254">HOST OUT</text>
-  <text class="pin" x="30" y="274">uo[6] MISO</text>
-  <text class="pin" x="30" y="290">uo[7] IRQ/STAT</text>
+  <rect class="card-copper" x="42" y="246" width="236" height="132" rx="3"/>
+  <text class="h-copper" x="56" y="268">PARTITIONED CFG CHAIN (524 B)</text>
+  <text class="b" x="56" y="288">• 4,192 synchronous DFFs (0 latches)</text>
+  <text class="b" x="56" y="305">• 4 × 126 B Engine slices (ENG0..ENG3)</text>
+  <text class="b" x="56" y="322">• 2 × 8 B Codec slices (WC0, WC1)</text>
+  <text class="b" x="56" y="339">• 4 B Global (pin_oe_mask, trace, trig)</text>
+  <text class="b" x="56" y="356">• 7 slice shift-enables + 6 1-bit muxes</text>
+  <text class="m" x="56" y="371" fill="#B84A24">126 B / 134 B live hot-swap</text>
 
-  <rect class="box" x="18" y="332" width="114" height="90"/>
-  <text class="hd" x="30" y="352">PROTO IN</text>
-  <text class="pin" x="30" y="372">ui[4] E0_IN0</text>
-  <text class="pin" x="30" y="388">ui[5] E0_IN1</text>
-  <text class="pin" x="30" y="404">ui[7:6] E1_IN</text>
+  <rect class="card-cyan" x="42" y="398" width="236" height="176" rx="3"/>
+  <text class="h-cyan" x="56" y="420">4 SYNCHRONOUS FIFOS</text>
+  <text class="b" x="56" y="442">• HOST_TX (16 B) &amp; HOST_RX (16 B)</text>
+  <text class="b" x="56" y="460">• Inter-engine TOK0 (8 B) &amp; TOK1 (8 B)</text>
+  <text class="b" x="56" y="478">• Autonomous engine-to-engine bridging</text>
+  <text class="b" x="56" y="495">  (Wire Firewall, CAN ACK, UART→SPI)</text>
+  <text class="b" x="56" y="514">• Cleared ONLY on full load (target=0)</text>
+  <text class="b" x="56" y="532">• Preserved live during partial swaps</text>
+  <text class="m" x="56" y="556">src/sync_fifo.v · BMC + COVER PASS</text>
 
-  <!-- HOST INTERFACE BLOCK -->
-  <rect class="box-blue" x="174" y="108" width="376" height="92"/>
-  <text class="hd-blue" x="190" y="130">Host SPI Controller &amp; 3,968-Bit Config Shift Chain</text>
-  <text class="lbl" x="190" y="150">• 2-FF Input Synchronizers + Rising-Edge SCLK Detector</text>
-  <text class="lbl" x="190" y="168">• 496-Byte Serial Bitstream (4x120B Eng + 2x6B Codec + 4B Global)</text>
-  <text class="lbl" x="190" y="186">• 2-Byte Mode 0 Data/Trace Commands (0x00–0x08) + Live Status</text>
+  <!-- Center Column: 4x16 Match-Action Fabric + Dual Wire Codecs -->
+  <rect class="card-copper" x="314" y="118" width="468" height="222" rx="3"/>
+  <text class="h-copper" x="330" y="140">4×16 PARALLEL MATCH-ACTION FABRIC (ma_engine.v)</text>
+  <text class="b" x="330" y="160">64 parallel 58-bit rules evaluated every 16.667 ns cycle · Zero program counter · 1-cycle reaction</text>
 
-  <!-- 4x 8-BYTE FIFOS -->
-  <rect class="box-teal" x="574" y="108" width="368" height="92"/>
-  <text class="hd-teal" x="590" y="130">4&#xD7; 8-Byte Synchronous FIFOs (sync_fifo.v)</text>
-  <rect class="box" x="590" y="144" width="78" height="44"/>
-  <text class="lbl" x="601" y="163">HOST_TX</text>
-  <text class="muted" x="608" y="179">8&#xD7;8b</text>
-  <rect class="box" x="676" y="144" width="78" height="44"/>
-  <text class="lbl" x="687" y="163">HOST_RX</text>
-  <text class="muted" x="694" y="179">8&#xD7;8b</text>
-  <rect class="box" x="762" y="144" width="78" height="44"/>
-  <text class="lbl" x="783" y="163">TOK0</text>
-  <text class="muted" x="772" y="179">Bridge A</text>
-  <rect class="box" x="848" y="144" width="78" height="44"/>
-  <text class="lbl" x="869" y="163">TOK1</text>
-  <text class="muted" x="858" y="179">Bridge B</text>
+  <!-- 4 Engine mini-cards -->
+  <rect class="card" x="330" y="174" width="104" height="86" rx="2"/>
+  <text class="h" x="340" y="193">ENG 0</text>
+  <text class="m" x="340" y="209">16×58b rules</text>
+  <text class="m" x="340" y="224">4×4 prio tree</text>
+  <text class="m" x="340" y="239">1-cyc byte_eq</text>
+  <text class="m" x="340" y="253" fill="#175A76">+ WC0 lane</text>
 
-  <!-- FOUR PARALLEL MATCH-ACTION ENGINES -->
-  <rect class="box-ind" x="174" y="232" width="180" height="122"/>
-  <text class="hd-ind" x="188" y="253">Engine 0 (ma_engine)</text>
-  <text class="lbl" x="188" y="272">16 &#xD7; 56-bit Rules/cyc</text>
-  <text class="muted" x="188" y="290">• 16b TMR A/B/C + 4b CNT</text>
-  <text class="muted" x="188" y="306">• 8b Shift Reg + 2-FF Sync</text>
-  <text class="muted" x="188" y="322">• Lowest-Index Priority</text>
-  <text class="muted" x="188" y="338">• OD Interlock (uio[1:0])</text>
+  <rect class="card" x="442" y="174" width="104" height="86" rx="2"/>
+  <text class="h" x="452" y="193">ENG 1</text>
+  <text class="m" x="452" y="209">16×58b rules</text>
+  <text class="m" x="452" y="224">4×4 prio tree</text>
+  <text class="m" x="452" y="239">1-cyc byte_eq</text>
+  <text class="m" x="452" y="253" fill="#175A76">+ WC1 lane</text>
 
-  <rect class="box-ind" x="368" y="232" width="180" height="122"/>
-  <text class="hd-ind" x="382" y="253">Engine 1 (ma_engine)</text>
-  <text class="lbl" x="382" y="272">16 &#xD7; 56-bit Rules/cyc</text>
-  <text class="muted" x="382" y="290">• 16b TMR A/B/C + 4b CNT</text>
-  <text class="muted" x="382" y="306">• 8b Shift Reg + 2-FF Sync</text>
-  <text class="muted" x="382" y="322">• Lowest-Index Priority</text>
-  <text class="muted" x="382" y="338">• OD Interlock (uio[3:2])</text>
+  <rect class="card" x="554" y="174" width="104" height="86" rx="2"/>
+  <text class="h" x="564" y="193">ENG 2</text>
+  <text class="m" x="564" y="209">16×58b rules</text>
+  <text class="m" x="564" y="224">4×4 prio tree</text>
+  <text class="m" x="564" y="239">1-cyc byte_eq</text>
+  <text class="m" x="564" y="253">uio[5:4] ch</text>
 
-  <rect class="box-ind" x="562" y="232" width="180" height="122"/>
-  <text class="hd-ind" x="576" y="253">Engine 2 (ma_engine)</text>
-  <text class="lbl" x="576" y="272">16 &#xD7; 56-bit Rules/cyc</text>
-  <text class="muted" x="576" y="290">• Independent 4-bit FSM</text>
-  <text class="muted" x="576" y="306">• 8b Shift Reg + Timers</text>
-  <text class="muted" x="576" y="322">• Cross-Engine Flag Sync</text>
-  <text class="muted" x="576" y="338">• OD / PP Bidir uio[5:4]</text>
+  <rect class="card" x="666" y="174" width="100" height="86" rx="2"/>
+  <text class="h" x="676" y="193">ENG 3</text>
+  <text class="m" x="676" y="209">16×58b rules</text>
+  <text class="m" x="676" y="224">4×4 prio tree</text>
+  <text class="m" x="676" y="239">1-cyc byte_eq</text>
+  <text class="m" x="676" y="253">uio[7:6] ch</text>
 
-  <rect class="box-ind" x="756" y="232" width="186" height="122"/>
-  <text class="hd-ind" x="770" y="253">Engine 3 (ma_engine)</text>
-  <text class="lbl" x="770" y="272">16 &#xD7; 56-bit Rules/cyc</text>
-  <text class="muted" x="770" y="290">• Independent 4-bit FSM</text>
-  <text class="muted" x="770" y="306">• 8b Shift Reg + Timers</text>
-  <text class="muted" x="770" y="322">• Cross-Engine Flag Sync</text>
-  <text class="muted" x="770" y="338">• OD / PP Bidir uio[7:6]</text>
+  <!-- Timing closure + shared_flags footer inside MA block -->
+  <rect class="pill" x="330" y="272" width="436" height="54" rx="2"/>
+  <text class="m" x="342" y="290" fill="#141619" font-weight="700">60 MHz Timing Closure &amp; Inter-Engine Sync:</text>
+  <text class="b" x="342" y="307">Pre-reg tmr_zero_r / cnt_zero_r + depth-4 4×4 one-hot priority tree + 4-bit shared_flags[3:0]</text>
+  <text class="m" x="342" y="321" fill="#246147">PROVE + COVER PASS (fv_ma_engine.v)</text>
 
-  <!-- SHARED 4-BIT EVENT BUS -->
-  <rect class="box" x="174" y="370" width="768" height="28"/>
-  <text class="lbl" x="285" y="388" fill="#cbd5e1">4-Bit Single-Cycle Shared Event Bus (shared_flags[3:0])  &#x2194;  Zero-Latency Inter-Engine Sync &amp; Triggering</text>
+  <!-- Dual Wire Codecs -->
+  <rect class="card-cyan" x="314" y="366" width="226" height="114" rx="3"/>
+  <text class="h-cyan" x="328" y="388">WIRE CODEC 0 (ENG0)</text>
+  <text class="b" x="328" y="407">• CRC-5/8/15/16/32 (pre-reg done/zero)</text>
+  <text class="b" x="328" y="423">• TX/RX bit-stuff (USB 6×1, CAN, HDLC)</text>
+  <text class="b" x="328" y="439">• NRZI / Manchester + 16-bit frac NCO</text>
+  <text class="b" x="328" y="455">• 8-bit edge-resync HW DPLL (rx 1..3)</text>
+  <text class="m" x="328" y="471">crc_reset preserves DPLL lock</text>
 
-  <!-- DUAL WIRE CODECS -->
-  <rect class="box-amber" x="174" y="416" width="234" height="84"/>
-  <text class="hd-amber" x="188" y="437">Wire Codec 0 (wire_codec.v)</text>
-  <text class="lbl" x="188" y="456">• Prog. CRC-5 / 8 / 15 / 16 / 32</text>
-  <text class="lbl" x="188" y="473">• Bit-Stuffer: USB 6x1 / CAN 5-same / HDLC</text>
-  <text class="lbl" x="188" y="490">• Line Code: Bypass / NRZI+SE0 / Manchester</text>
+  <rect class="card-cyan" x="556" y="366" width="226" height="114" rx="3"/>
+  <text class="h-cyan" x="570" y="388">WIRE CODEC 1 (ENG1)</text>
+  <text class="b" x="570" y="407">• Full-duplex RX/TX companion lane</text>
+  <text class="b" x="570" y="423">• 75%-blanked IEEE 802.3 Manchester</text>
+  <text class="b" x="570" y="439">• 10.000 Mbps 10BASE-T TX→RX loop</text>
+  <text class="b" x="570" y="455">• Independent hot-swap via target 6</text>
+  <text class="m" x="570" y="471">src/wire_codec.v · PROVE PASS</text>
 
-  <rect class="box-amber" x="424" y="416" width="234" height="84"/>
-  <text class="hd-amber" x="438" y="437">Wire Codec 1 (wire_codec.v)</text>
-  <text class="lbl" x="438" y="456">• Prog. CRC-5 / 8 / 15 / 16 / 32</text>
-  <text class="lbl" x="438" y="473">• Bit-Stuffer: USB 6x1 / CAN 5-same / HDLC</text>
-  <text class="lbl" x="438" y="490">• Line Code: Bypass / NRZI+SE0 / Manchester</text>
+  <!-- Bottom Center: Reconfig Guard + Pad Safety -->
+  <rect class="card-forest" x="314" y="500" width="468" height="74" rx="3"/>
+  <text class="h-forest" x="330" y="522">RECONFIG GUARD &amp; PAD SAFETY INTERLOCK (reconfig_guard)</text>
+  <text class="b" x="330" y="540">• Unconditional od_mode=1 ⇒ bidir_out=2'b00 · pin_oe_mask + sticky oe_fault</text>
+  <text class="b" x="330" y="556">• Halted slice forced Hi-Z (uio_oe=00) + glitch-free uo_out hold · PROVE PASS</text>
 
-  <!-- ON-CHIP PIN TRACE -->
-  <rect class="box-rose" x="674" y="416" width="268" height="84"/>
-  <text class="hd-rose" x="688" y="437">On-Chip Pin-Trace (pin_trace.v)</text>
-  <text class="lbl" x="688" y="456">• 64 &#xD7; 16-bit Circular Sample Buffer</text>
-  <text class="lbl" x="688" y="473">• 32 Pre-Trigger + 32 Post-Trigger Cycles</text>
-  <text class="lbl" x="688" y="490">• 16-bit Trigger Timestamp + SPI Readout</text>
+  <!-- Right Column: Pin Trace & External 24-Pin I/O -->
+  <rect class="card" x="816" y="118" width="262" height="222" rx="3"/>
+  <text class="h" x="830" y="140">64×16 PIN TRACE &amp; PROFILER</text>
+  <text class="b" x="830" y="162">4 selectable hardware capture modes:</text>
+  <text class="b" x="830" y="180">• 0: Raw pins (uio_in, eng0/1_out, ui)</text>
+  <text class="b" x="830" y="197">• 1: Safe bidirectional OE + outputs</text>
+  <text class="b" x="830" y="214">• 2: Live Rule Profiler</text>
+  <text class="m" x="844" y="230" fill="#B84A24">{e1_st, e1_rule, e0_st, e0_rule}</text>
+  <text class="b" x="830" y="248">• 3: Telemetry (flags, CRC, byte_eq)</text>
+  <text class="b" x="830" y="270">Wire Breakpoints:</text>
+  <text class="b" x="830" y="287">• auto_trig_oe / auto_trig_flag0 / rule</text>
+  <text class="b" x="830" y="304">• Stays armed across partial hot-swaps</text>
+  <text class="m" x="830" y="326" fill="#246147">src/pin_trace.v · ABC PDR PROVE</text>
 
-  <!-- HARDWARE SAFETY GUARD BAR -->
-  <rect class="box-green" x="174" y="518" width="768" height="62"/>
-  <text class="hd-green" x="190" y="540">Hardware Electrical Safety Guard (Formally Proved — Unbounded k-Induction)</text>
-  <text class="lbl" x="190" y="560">safe_uio_oe = cfg_en ? 8'h00 : (raw_uio_oe &amp; pin_oe_mask[7:0])  |  od_mode=1 &#x21D2; uio_out &#x2261; 0  |  Sticky oe_fault &#x2192; status[7]</text>
+  <rect class="card" x="816" y="366" width="262" height="208" rx="3"/>
+  <text class="h" x="830" y="388">24-PIN TINY TAPEOUT I/O</text>
+  <text class="b" x="830" y="410">• ui[3:0]  Host CFG/SCLK/MOSI/DATA</text>
+  <text class="b" x="830" y="428">• ui[7:4]  ENG0/1 dedicated wire inputs</text>
+  <text class="b" x="830" y="446">• uo[2:0]  ENG0 wire outputs (held)</text>
+  <text class="b" x="830" y="464">• uo[5:3]  ENG1 wire outputs (held)</text>
+  <text class="b" x="830" y="482">• uo[7:6]  HOST_RX_VALID / HOST_MISO</text>
+  <text class="b" x="830" y="500">• uio[7:0] 4×2 bidirectional wire pairs</text>
+  <text class="b" x="830" y="518">           (open-drain or masked PP)</text>
+  <text class="m" x="830" y="544" fill="#175A76">RP2350 tt_runner.py → VCD → sigrok</text>
+  <text class="m" x="830" y="560">60.0 MHz exact PWM board clock</text>
 
-  <!-- RIGHT EXTERNAL PINS -->
-  <rect class="box" x="984" y="412" width="120" height="90"/>
-  <text class="hd" x="996" y="432">WIRE OUT</text>
-  <text class="pin" x="996" y="452">uo[2:0] WC0</text>
-  <text class="muted" x="996" y="466">10BT/USB/CAN</text>
-  <text class="pin" x="996" y="484">uo[5:3] WC1</text>
-
-  <rect class="box" x="984" y="518" width="120" height="62"/>
-  <text class="hd" x="996" y="538">BIDIR I/O</text>
-  <text class="pin" x="996" y="556">uio[7:0]</text>
-  <text class="muted" x="996" y="570">I2C / 1W / OD</text>
-
-  <!-- CONNECTORS -->
-  <!-- Host SPI in -->
-  <path class="wire-blue" d="M 132 154 L 170 154" marker-end="url(#arr-b)"/>
-  <!-- Host MISO out -->
-  <path class="wire-blue" d="M 174 188 L 158 188 L 158 272 L 136 272" marker-end="url(#arr-b)"/>
-  <!-- Proto in -->
-  <path class="wire" d="M 132 376 L 160 376 L 160 296 L 170 296" marker-end="url(#arr)"/>
-  <!-- Host <-> FIFOs -->
-  <path class="wire-teal" d="M 550 154 L 570 154" marker-end="url(#arr-t)"/>
-  <!-- FIFOs -> Engines -->
-  <path class="wire-teal" d="M 629 200 L 629 216 L 264 216 L 264 228" marker-end="url(#arr-t)"/>
-  <path class="wire-teal" d="M 629 216 L 458 216 L 458 228" marker-end="url(#arr-t)"/>
-  <path class="wire-teal" d="M 801 200 L 801 216 L 652 216 L 652 228" marker-end="url(#arr-t)"/>
-  <path class="wire-teal" d="M 887 200 L 887 216 L 849 216 L 849 228" marker-end="url(#arr-t)"/>
-  <!-- Engines -> Shared Bus -->
-  <path class="wire" d="M 264 354 L 264 368"/>
-  <path class="wire" d="M 458 354 L 458 368"/>
-  <path class="wire" d="M 652 354 L 652 368"/>
-  <path class="wire" d="M 849 354 L 849 368"/>
-  <!-- Eng0/1 -> Codecs -->
-  <path class="wire-amber" d="M 264 398 L 264 412" marker-end="url(#arr-a)"/>
-  <path class="wire-amber" d="M 458 398 L 458 412" marker-end="url(#arr-a)"/>
-  <!-- Shared Bus -> Pin Trace -->
-  <path class="wire-rose" d="M 808 398 L 808 412" marker-end="url(#arr-r)"/>
-  <!-- Codecs -> Wire Out -->
-  <path class="wire-amber" d="M 291 500 L 291 509 L 972 509 L 972 456 L 980 456" marker-end="url(#arr-a)"/>
-  <path class="wire-amber" d="M 541 500 L 541 509"/>
-  <!-- Guard -> Bidir Out -->
-  <path class="wire-teal" d="M 942 549 L 980 549" marker-end="url(#arr-t)"/>
+  <!-- Routing Arrows -->
+  <path class="edge" d="M 160 226 L 160 246" marker-end="url(#arrow)"/>
+  <path class="edge-copper" d="M 278 300 L 314 250" marker-end="url(#arrow-copper)"/>
+  <path class="edge-cyan" d="M 278 465 L 314 295" marker-end="url(#arrow-cyan)"/>
+  <path class="edge-cyan" d="M 426 340 L 426 366" marker-end="url(#arrow-cyan)"/>
+  <path class="edge-cyan" d="M 668 340 L 668 366" marker-end="url(#arrow-cyan)"/>
+  <path class="edge-forest" d="M 426 480 L 426 500" marker-end="url(#arrow-forest)"/>
+  <path class="edge-forest" d="M 668 480 L 668 500" marker-end="url(#arrow-forest)"/>
+  <path class="edge" d="M 782 228 L 816 228" marker-end="url(#arrow)"/>
+  <path class="edge-forest" d="M 782 536 L 816 500" marker-end="url(#arrow-forest)"/>
 </svg>

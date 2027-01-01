@@ -1,144 +1,75 @@
-# Micro-P4 v1.0 Quad — Architecture & ISA Specification
+# Rulewire — Architecture, 58-Bit ISA & Partial Reconfiguration Specification
 
-> **Target Silicon:** IHP 130nm CMOS5L (`ihp-sg13cmos5l`) · `8×4` Tiny Tapeout Tiles (`1.208 mm²` core) · `60.0 MHz` nominal clock · Zero SRAM macros (`100%` standard cells)
-> **Interactive 3D GDS Layout:** [Open WebGL Silicon Viewer ↗](https://shubham-gotawade.github.io/tt-protocol-emulator/)
-
-<p align="center">
-  <img src="assets/architecture.svg" alt="Micro-P4 v1.0 Quad Microarchitecture" width="100%">
-</p>
+**Top Module:** `tt_um_shubham_gotawade_proto` · **Target:** IHP 130nm CMOS5L (`ihp-sg13cmos5l`, `8×4` tiles, `1.208 mm²`) · **Clock:** `60.0 MHz` (`16.667 ns`) all-corner signoff · **Storage:** 100% pure synchronous DFFs (0 latches, 0 SRAM macros).
 
 ---
 
-## 1. Design Philosophy & Architectural Trade-Offs
+## 1. Architectural Thesis
 
-Micro-P4 Quad rejects both **hardcoded peripheral blocks** and **program-counter instruction fetch**. Instead, it implements a **4-engine Parallel Match-Action Wire Fabric** where every engine evaluates 16 hardware rules simultaneously every clock cycle, resolving ties deterministically by lowest rule index (`0..15`).
+Rulewire models a physical wire protocol as a **reactive match-action pipeline**, inspired by line-rate network switch ASICs rather than microcontrollers:
 
-### Honest Comparison: RP2040 PIO vs. TIA vs. Micro-P4 v1.0 Quad
-
-| Architectural Dimension | RP2040 PIO | Triggered Instruction Arch (TIA) | **Micro-P4 v1.0 Quad (This ASIC)** |
-|---|---|---|---|
-| **Program Density** | **Best** (16-bit instructions, 32-word shared RAM) | Medium (predicate + op words) | Lower (56-bit parallel rules, 64 rules = 3,584 FFs) |
-| **Multi-Event Reactivity** | Blocks sequentially on `WAIT` / `JMP` | Parallel trigger predicates | **1-cycle simultaneous match** across state, pin lvl/rise/fall, timer, counter, FIFO, shift bit, cross-engine flag, and codec event |
-| **High-Speed Framing (10BASE-T / USB / CAN)** | Software bit-stuffing / external CPU CRC | Depends on functional units | **Dual protocol-agnostic `wire_codec` blocks** (CRC-5/8/15/16/32 + 5/6-bit stuffer + diff NRZI/Manchester) steered by 2-bit rule ops |
-| **Zero-CPU Protocol Chaining** | Host DMA required between state machines | Inter-PE channels | **2× 8-byte Token FIFOs (`TOK0`/`TOK1`) + 1-cycle 4-bit `shared_flags[3:0]`** |
-| **On-Silicon Observability** | External logic analyzer required | Debug scan | **Built-in 64×16-bit triggered `pin_trace` + 16-bit cycle timestamp** |
-| **ASIC Routability (130nm `8×4`)** | N/A (custom 40nm MCU) | Complex crossbar | **Pure standard-cell (`54.73%` util, `0` DRC/LVS/Antenna, `0` SRAM macro walls)** |
+1. **Zero Program Counter:** Four independent engines (`ENG0..ENG3`) evaluate **64 parallel 58-bit rules every clock cycle** (`4 × 16` rules). No instruction fetch, no pipeline stalls, and zero branch jitter (`1 cycle = 16.667 ns` worst-case reaction).
+2. **Protocol-Agnostic Wire Framing (`wire_codec.v`):** ENG0 and ENG1 each attach to a bidirectional framing lane providing programmable CRC-5/8/15/16/32, TX/RX bit-stuffing and destuffing, NRZI/Manchester line coding, a 16-bit fractional NCO, and an 8-bit edge-resync hardware DPLL. Zero protocol FSMs are hardcoded in RTL.
+3. **Hitless Per-Engine Partial Reconfiguration (`reconfig_guard`):** Eliminates the traditional DFF-capacity ceiling without spending ~200,000 µm² on an SRAM macro. Any single engine (`126 B`) or engine+codec pair (`134 B`) can be hot-swapped live via SPI `cmd 0x09` while the remaining 3 engines, all 4 FIFOs, DPLLs, `shared_flags`, and `pin_trace` keep running uninterrupted at 60.0 MHz.
 
 ---
 
-## 2. Latency Budget & Synchronous Timing Precision (`60.0 MHz` = `16.667 ns/cycle`)
+## 2. Partitioned 524-Byte (`4,192`-Bit) Configuration Chain
 
-### Reactive Pin-to-Pin Latency (External Input → Synchronized Reaction)
-| Pipeline Stage | Delay | Notes |
-|---|---|---|
-| Input pad + Tiny Tapeout mux | `~5.0 ns` | Standard TT shuttle mux routing |
-| 2-FF metastability synchronizer + edge detect | `33.3 – 50.0 ns` | 2–3 clock cycles (`sync1 → sync2 → sync3`) |
-| Parallel 16-rule match + lowest-index priority + registered action | `16.67 ns` | Single-cycle deterministic update |
-| Output pad + Tiny Tapeout mux | `~5.0 ns` | Registered output (`wire_codec` combinational mux) |
-| **Total Reactive Pin-to-Pin Latency** | **`~60 – 77 ns`** | Clean for 115.2k UART, MHz SPI, 100/400 kHz I2C, 1-Wire |
+The synchronous shift register `cfg_chain[4191:0]` is partitioned on exact byte boundaries with 7 independent shift-enables and 6 single-bit boundary muxes:
 
-### Synchronous TX Precision (`0`-Cycle Jitter)
-| Protocol | Timer Reload (`tmr_a` / `tmr_b`) | Exact Cycle Count | Effective Rate @ 60.000 MHz | Frequency Error |
+| Bit Range | Byte Range | Size | Block | `cmd 0x09` Targets Shifting This Slice |
 |---|---|---|---|---|
-| **IEEE 802.3 10BASE-T TX** | `tmr_a = 2` | `3` cyc / half-bit (`50.00 ns`) | **`10.000 Mbps`** | **`0.00%`** |
-| **USB 1.1 Low-Speed TX** | `tmr_a = 39`, `tmr_b = 79` | `40` cyc / bit, `80` cyc SE0 | **`1.5000 Mbps`** | **`0.00%`** |
-| **CAN 2.0A TX** | `tmr_a = 59` | `60` cyc / bit (`1,000 ns`) | **`1.000 Mbps`** | **`0.00%`** |
-| **WS2812B LED** | `tmr_a = 23`, `tmr_b = 47`, `tmr_c = 50` | `24` cyc `T0H` / `48` cyc `T1H` | **`800.0 kHz`** | **`0.00%`** |
-| **UART 115,200 baud** | `tmr_a = 259`, `tmr_b = 520` | `521` cyc / bit (`8.683 µs`) | **`115,163 baud`** | **`-0.03%`** |
+| `[1007:0]` | `0..125` | 126 B | **Engine 0** (`16 × 58b` rules + 80b config) | `0` (Full), `1` (`ENG0`), `5` (`ENG0+WC0`) |
+| `[2015:1008]` | `126..251` | 126 B | **Engine 1** (`16 × 58b` rules + 80b config) | `0` (Full), `2` (`ENG1`), `6` (`ENG1+WC1`) |
+| `[3023:2016]` | `252..377` | 126 B | **Engine 2** (`16 × 58b` rules + 80b config) | `0` (Full), `3` (`ENG2`) |
+| `[4031:3024]` | `378..503` | 126 B | **Engine 3** (`16 × 58b` rules + 80b config) | `0` (Full), `4` (`ENG3`) |
+| `[4095:4032]` | `504..511` | 8 B | **Wire Codec 0** (CRC/stuff/line/DPLL/NCO) | `0` (Full), `5` (`ENG0+WC0`) |
+| `[4159:4096]` | `512..519` | 8 B | **Wire Codec 1** (CRC/stuff/line/DPLL/NCO) | `0` (Full), `6` (`ENG1+WC1`) |
+| `[4191:4160]` | `520..523` | 4 B | **Global** (`pin_oe_mask`, `trace_src`, `auto_trig_*`) | `0` (Full only — protected from live partial shifts) |
+
+### Hitless Partial Reconfiguration Isolation (`reconfig_guard`)
+- **Reset Default (`cfg_target = 0`):** Full 524-byte legacy load; clears FIFOs, `shared_flags`, `oe_fault`, and `pin_trace`, and forces `uio_oe = 8'h00`. Illegal target `7` is hardware-clamped to `0`.
+- **Live Partial Load (`cfg_target = 1..6`):**
+  - Only the targeted engine enters `cfg_hold=1` (resetting to `state=0` when `cfg_en` drops) and has its 2 bidirectional `uio_oe` bits forced to `2'b00`.
+  - Dedicated outputs (`uo[2:0]` for ENG0, `uo[5:3]` for ENG1) are frozen by `eng0_out_hold` / `eng1_out_hold` registers during the shift so external wires see **zero glitches**.
+  - All 4 FIFOs (`HOST_TX`, `HOST_RX`, `TOK0`, `TOK1`), non-targeted `shared_flags` bits, non-targeted engines/DPLLs, and `pin_trace` remain live at 60.0 MHz.
+  - All invariants above are mathematically proved via unbounded SymbiYosys k-induction in `formal/fv_partial_reconfig.v`.
 
 ---
 
-## 3. Frozen 56-Bit Rule Word & 496-Byte Serial Bitstream
+## 3. 58-Bit Match-Action Rule Encoding & 60.0 MHz Timing Closure
 
-<p align="center">
-  <img src="assets/rule_isa.svg" alt="56-Bit Rule Word and 496-Byte Serial Bitstream Map" width="100%">
-</p>
+Each engine holds 16 rules of **58 bits** (`30-bit` match predicate + `28-bit` action vector) plus **80 bits** of per-engine configuration (`tmr_a/b/c`, `match_val`, `match_mask`, `tx_src_fifo`, `rx_dst_fifo`, `flag_sel`, `codec_ev_sel`, `tmr_src`, `od_mode`, `dir_msb`, `init_out`, `enable`):
 
-### 3.1 Rule Bitfield Reference (`16 Rules × 4 Engines = 64 Parallel Rules`)
+- **Match Predicate (30 bits):** Exact 4-bit `state`, 2-bit pin selector + pin level/edge mask, `tmr_zero`, `cnt_zero`, `tx_valid`, `shift_bit`, `shared_flags[flag_sel]`, `codec_ev`, and **1-cycle masked `byte_eq`** (`((shift_reg ^ match_val) & match_mask) == 8'd0`).
+- **Action Vector (28 bits):** `next_state[3:0]`, `out0/1/2` ops (hold/0/1/shift_bit/crc_out/stuff_val), `oe0/1` ops, `tmr_op` (hold/load A/B/C), `cnt_op` (hold/load8/load7/dec), `shift_op` (hold/load_tx/shift_out/shift_in/push_rx/load_tx_and_shift/push_rx_bit), `wire_op` (CRC step/shift_out/reset), `flag_op` (set/clr/trace_trig), and `stuff_inject`.
 
-Each rule occupies **7 bytes** (little-endian) inside its engine's 120-byte slice:
-
-| Bits | Field | Encoding / Hardware Semantics |
-|---|---|---|
-| `[13:0]` | `match` | `{codec_ev, flag_in, valid(1), pin_fall, pin_rise, pin_lvl, shift_bit, tx_valid, cnt_zero, tmr_zero, state[3:0]}` |
-| `[27:14]` | `mask` | Rule matches iff `match[11] == 1` and `(events & mask) == (match & mask)` |
-| `[31:28]` | `next_state` | 4-bit next state register (`0..15`) |
-| `[33:32]` | `out0_op` | `00`=hold, `01`=0, `10`=1, `11`=`eff_shift_bit` (overridden by `stuff_inject` or `wire_op=crc_out`) |
-| `[35:34]` | `out1_op` | `00`=hold, `01`=0, `10`=1, `11`=toggle |
-| `[37:36]` | `out2_op` | `00`=hold, `01`=0, `10`=1, `11`=toggle |
-| `[39:38]` | `oe0_op` | `00`=hold, `01`=release(`0`), `10`=pull(`1`), `11`=open_drain(`~eff_shift_bit`) |
-| `[41:40]` | `oe1_op` | `00`=hold, `01`=release(`0`), `10`=pull(`1`), `11`=toggle |
-| `[43:42]` | `tmr_op` | `00`=decrement if `>0`, `01`=load `TMR_A`, `10`=load `TMR_B`, `11`=load `TMR_C` |
-| `[45:44]` | `cnt_op` | `00`=hold, `01`=load `8`, `10`=decrement if `>0`, `11`=load `7` |
-| `[48:46]` | `shift_op` | `000`=nop, `001`=load TX & pop, `010`=shift out, `011`=shift in, `100`=shift io, `101`=push RX, `110`=`load_tx_shift` (zero-gap pop + emit first bit + pre-shift), `111`=push `{7'b0, win_plvl}` |
-| `[50:49]` | `pin_sel` | `00`=`IN0`, `01`=`IN1`, `10`=`BIDIR0`, `11`=`BIDIR1` |
-| `[52:51]` | `wire_op` | `00`=nop, `01`=`crc_step`, `10`=`crc_out` (shift next CRC bit), `11`=`crc_reset` |
-| `[54:53]` | `flag_op` | `00`=nop, `01`=set `shared_flags[eng_id]`, `10`=clear `shared_flags[eng_id]`, `11`=pulse `pin_trace` trigger |
-| `[55]` | `stuff_inject` | `1`=drive `codec_stuff_val` on `out0` & update stuffer/NRZI without stepping CRC |
-
-### 3.2 Per-Engine Header & Global Configuration (`3,968 Bits = 496 Bytes`)
-
-| Byte Range | Bit Range | Block | Layout |
-|---|---|---|---|
-| `0..119` | `[959:0]` | **Engine 0** | `16 × 7B` rules + `tmr_a/b/c[15:0]` + `cfg0` + `cfg1` |
-| `120..239` | `[1919:960]` | **Engine 1** | Identical 120-byte slice |
-| `240..359` | `[2879:1920]` | **Engine 2** | Identical 120-byte slice |
-| `360..479` | `[3839:2880]` | **Engine 3** | Identical 120-byte slice |
-| `480..485` | `[3887:3840]` | **Wire Codec 0** | `crc_poly[31:0]`, `{stuff_mode[1:0], xor_out, init_ones, lsb, wsel[2:0]}`, `{4'b0, enable, init_nrzi, line_mode[1:0]}` |
-| `486..491` | `[3935:3888]` | **Wire Codec 1** | Identical 6-byte codec config |
-| `492..495` | `[3967:3936]` | **Global Config** | Byte 492 = `pin_oe_mask[7:0]`, Byte 493[0] = `trace_src` (`0`: `uio_in`, `1`: `safe_uio_oe`), Bytes 494–495 = `0x00` |
-
-* **`cfg0`:** `[0]` `eng_enable`, `[1]` `dir_msb` (`0`=LSB, `1`=MSB), `[3:2]` `tx_src_sel` (`0`=Host TX, `1`=TOK0, `2`=TOK1), `[5:4]` `rx_dst_sel` (`0`=Host RX, `1`=TOK0, `2`=TOK1), `[6]` `od_mode`, `[7]` `pp_bidir`.
-* **`cfg1`:** `[2:0]` `init_out`, `[4:3]` `flag_sel` (selects `shared_flags[flag_sel]` → `flag_in`), `[6:5]` `codec_ev_sel` (`0`=`stuff_hit`, `1`=`crc_done`, `2`=`crc_zero`), `[7]` reserved.
+### Timing Closure Surgery (`16.667 ns` All-Corner Signoff)
+1. **Balanced Depth-4 `4×4` Hierarchical One-Hot Priority Tree:** Splits the 16 rule hits into four 4-rule groups with parallel local one-hot encoders and a 4-way group selector, slashing priority depth from 16 cascaded muxes to 4 levels.
+2. **Pre-Registered Zero Predicates:** `tmr_zero_r`, `cnt_zero_r`, `crc_zero_r`, and `crc_done_r` are evaluated on the prior clock edge (`tmr == 16'd1 && dec`), removing wide 16-bit comparators from the rule-match critical path.
+3. **Result:** Worst-case slow corner (`1.08 V, 125 °C`) closes at **66.82 MHz (`+1.701 ns` setup, `+0.596 ns` hold)**; typical reaches **105.04 MHz**; fast reaches **155.31 MHz**.
 
 ---
 
-## 4. Pinout & Host SPI Protocol
+## 4. Bidirectional Wire Codecs (`wire_codec.v`)
 
-### 4.1 24-Pin Tiny Tapeout Allocation
-
-| Pin Group | Pins | Assignment | Notes |
-|---|---|---|---|
-| **Host SPI** | `ui[3:0]` | `ui[0]`=`HOST_CFG_EN`, `ui[1]`=`HOST_SCLK`, `ui[2]`=`HOST_MOSI`, `ui[3]`=`HOST_DATA_EN` | 2-FF synchronized inside ASIC |
-| **Host Return** | `uo[7:6]` | `uo[6]`=`HOST_MISO`, `uo[7]`=`HOST_IRQ` (`host_rx_valid \| trace_done \| oe_fault`) | Mode 0 SPI return + status interrupt |
-| **Protocol Inputs** | `ui[7:4]` | `ui[4]`=`E0_IN0`, `ui[5]`=`E0_IN1`, `ui[6]`=`E1_IN0`, `ui[7]`=`E1_IN1` | Dedicated high-speed RX/MISO inputs |
-| **Wire Codec Outputs** | `uo[5:0]` | `uo[2:0]`=Engine 0 / `wire_codec 0`, `uo[5:3]`=Engine 1 / `wire_codec 1` | 10BASE-T diff, USB D-/D+/SE0, CAN, UART/SPI |
-| **Bidirectional I/O** | `uio[7:0]` | `uio[1:0]`=ENG0, `uio[3:2]`=ENG1, `uio[5:4]`=ENG2, `uio[7:6]`=ENG3 | Protected by `od_mode` interlock & `pin_oe_mask` |
-
-### 4.2 Host SPI Data & Trace Commands (`HOST_DATA_EN = 1`, Mode 0, 16-Bit Transfer)
-
-Every 2-byte transfer shifts out **`status_byte`** on MISO Byte 0:
-`status_byte = {oe_fault, trace_done, host_rx_valid, !host_tx_full, tok0_valid, tok1_valid, eng1_active|eng3_active, eng0_active|eng2_active}`
-
-| `cmd` (MOSI Byte 0) | MOSI Byte 1 | MISO Byte 1 | Hardware Action |
-|---|---|---|---|
-| `0x00` | `0x00` | `0x00` | Poll live `status_byte` only |
-| `0x01` | `tx_data` | `0x00` | Push `tx_data` → `HOST_TX` FIFO |
-| `0x02` | `0x00` | `rx_data` | Pop `HOST_RX` FIFO → MISO Byte 1 |
-| `0x03` | `tx_data` | `rx_data` | Simultaneous `HOST_TX` push + `HOST_RX` pop |
-| `0x04` | `0x00` | `trace_byte` | Pop next chronological byte from 64×16-bit `pin_trace` buffer (128 bytes total) |
-| `0x05` / `0x06` | `0x00` | `ts[7:0]` / `ts[15:8]` | Read 16-bit cycle timestamp captured at `pin_trace` trigger |
-| `0x07` | `0x00` | `0x00` | Re-arm `pin_trace` and clear sticky `oe_fault` |
-| `0x08` | `0x00` | `0x00` | Software-trigger `pin_trace` capture immediately |
+Attached to ENG0 and ENG1 (8 bytes of configuration each):
+- **Programmable CRC Engine:** Arbitrary 32-bit polynomial, width select (`5, 8, 15, 16, 32` bits), LSB/MSB reflection, all-0 or all-1 init, optional final XOR-out invert. `crc_reset` resets CRC state while **preserving DPLL lock**.
+- **TX/RX Bit-Stuffer & Destuffer:** Mode `1` = USB `6×1`, Mode `2` = CAN `5-same`, Mode `3` = HDLC `5×1`.
+- **Line Coder:** Bypass, differential NRZI + SE0, differential IEEE 802.3 Manchester, single-ended NRZI.
+- **Fractional NCO (`rx_mode = 0`):** 16-bit phase accumulator (`rate_cfg`) generating exact baud ticks (e.g., 921,600 baud from 60.0 MHz).
+- **8-Bit Edge-Resync Hardware DPLL (`rx_mode = 1..3`):** `1` = NRZ (CAN 1 Mbps), `2` = NRZI (USB LS 1.5 Mbps), `3` = **75%-blanked IEEE 802.3 Manchester** (10.000 Mbps 10BASE-T RX).
 
 ---
 
-## 5. Formally Proved Hardware Safety Interlocks
+## 5. FIFOs, On-Chip Logic Analyzer & Hardware Safety
 
-Four electrical and operational safety guarantees are enforced unconditionally in silicon and mathematically verified in [`docs/VERIFICATION.md`](VERIFICATION.md):
-
-1. **Unconditional Open-Drain Dominance (`fv_ma_engine`, unbounded k-induction):** Whenever `od_mode == 1`, `bidir_out` is forced to `2'b00` even if `pp_bidir == 1` is simultaneously set in a malformed bitstream—making push-pull bus contention on I2C or 1-Wire physically impossible.
-2. **Global Pin-Ownership Guard (`project.v`, `test_12`):** `safe_uio_oe = cfg_en ? 8'h00 : (raw_uio_oe & pin_oe_mask)`. Unauthorized drives are suppressed before the output pads and latch sticky `oe_fault` (`status[7]`).
-3. **Differential Pair & SE0 Safety (`fv_wire_codec`, unbounded k-induction):** In NRZI differential and Manchester differential modes, active `wire_out[1:0]` is strictly complementary (`wire_out[1] == ~wire_out[0]`), and asserting `raw_out[2] == 1` unconditionally forces `2'b00` (clean USB SE0 / 10BASE-T `TP_IDL`).
-4. **Trace Freeze-on-Done (`fv_pin_trace`, unbounded `abc pdr`):** Once 32 post-trigger samples complete (`done == 1`), `wr_ptr` and `trig_ts` freeze completely until explicit `rearm`, `cfg_hold`, or `rst_n`.
-
----
-
-## 6. Silicon PPA Signoff History (`ihp-sg13cmos5l`, `8×4` Tiles)
-
-<!-- PPA_TABLE_START -->
-| Milestone | Stdcell Util | Stdcell Count | Slow (`1.08V, 125°C`) Fmax / Setup | Typical (`1.20V, 25°C`) Fmax | Fast (`1.32V, -40°C`) Hold | Total Power | DRC / LVS / Ant | Post-PnR GLS (`GATES=yes`) |
-|---|---|---|---|---|---|---|---|---|
-| **v0.5 Baseline** (2 engines, Run `#4`, `v0.5-baseline-gls`) | **18.53%** | 10,921 | **77.40 MHz** (`+7.08 ns`) | **124.2 MHz** | **+0.103 ns** | 8.18 mW | **0 / 0 / 0** | **8/8 PASS** (local + CI) |
-| **v1.0 Quad** (4 engines + `wire_codec` + `pin_trace`, Run `#7`, `v1.0-rtl-freeze`) | **54.73%** | 34,942 | **57.92 MHz** (`+2.73 ns` @ 20 ns) | **91.67 MHz** | **+0.098 ns** | 23.58 mW | **0 / 0 / 0** | **13/13 local + 13/13 CI PASS** |
-<!-- PPA_TABLE_END -->
+- **FIFOs (`sync_fifo.v`):** `HOST_TX` (16 B), `HOST_RX` (16 B), `TOK0` (8 B), `TOK1` (8 B) with 1-cycle cross-engine `shared_flags[3:0]`.
+- **4-Mode `64×16` `pin_trace.v`:** Captures 32 pre-trigger + 32 post-trigger samples plus 16-bit timestamp:
+  - `trace_src = 0`: Raw wire pins (`uio_in`, `eng1_out`, `eng0_out`, `ui_in[5:4]`)
+  - `trace_src = 1`: Active `safe_uio_oe` + outputs
+  - `trace_src = 2`: **Live Rule Profiler** `{e1_state, e1_win_rule, e0_state, e0_win_rule}`
+  - `trace_src = 3`: Hardware telemetry (`oe_fault`, `shared_flags`, `crc_zero`, `stuff_hit`, `byte_eq`, engine activity)
+  - Armed by any rule `flag=trace_trig`, SPI `cmd 0x08`, `auto_trig_oe` (on `oe_violation`), or `auto_trig_flag0` (on `e0_fset`).
+- **Dual-Layer Electrical Safety:** Unconditional open-drain interlock (`od_mode=1` hard-forces `bidir_out=2'b00`), `pin_oe_mask` with sticky `oe_fault`, `reconfig_guard` per-slice Hi-Z, plus 6 compile-time static hazard checks in `tools/p4c.py`.

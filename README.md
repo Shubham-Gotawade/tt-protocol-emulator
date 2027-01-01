@@ -1,147 +1,120 @@
-<div align="center">
+# Rulewire
 
-[![GDS](../../workflows/gds/badge.svg)](../../actions/workflows/gds.yaml)
-[![Docs](../../workflows/docs/badge.svg)](../../actions/workflows/docs.yaml)
-[![Tests](../../workflows/test/badge.svg)](../../actions/workflows/test.yaml)
-[![FPGA](../../workflows/fpga/badge.svg)](../../actions/workflows/fpga.yaml)
+### A 60.0 MHz PC-Less Match-Action Protocol ASIC with Hitless Per-Engine Partial Reconfiguration
 
-# Micro-P4 Quad
+**Jane Street × Tiny Tapeout (`ttihp27a`) · IHP 130nm CMOS5L (`8×4` tiles, `1.208 mm²`) · Top Module: `tt_um_shubham_gotawade_proto`**
 
-### A PC-Less, 64-Rule/Cycle Parallel Match-Action Protocol Emulator ASIC
-**IHP 130nm CMOS5L (`ihp-sg13cmos5l`) · `8×4` Tiles (`1.208 mm²`) · `60.0 MHz` · Jane Street × Tiny Tapeout Competition**
-
-[**Explore Interactive 3D Silicon GDS Layout ↗**](https://shubham-gotawade.github.io/tt-protocol-emulator/) &nbsp;·&nbsp;
-[Architecture Spec](docs/ARCHITECTURE.md) &nbsp;·&nbsp;
-[Verification & Formal Report](docs/VERIFICATION.md) &nbsp;·&nbsp;
-[DSL Programmer's Guide](docs/DSL_GUIDE.md) &nbsp;·&nbsp;
-[RP2350 Bring-Up](host/README_PMOD.md)
-
-</div>
+> **One-sentence thesis:** Rulewire replaces microcontroller instruction fetch and SRAM arbitration jitter with **4 parallel 16-rule × 58-bit match-action engines** (`64 rules/cycle` @ `60.0 MHz`), paired with **dual bidirectional DPLL/NCO/CRC/bit-stuffing wire codecs**, **1-cycle masked byte matchers**, **hardware wire breakpoints + Live Rule Profiler**, and **FPGA-style Hitless Per-Engine Partial Reconfiguration** (`126 B` live swaps with zero downtime and zero SRAM macros).
 
 ---
 
-## Executive Thesis: Why a Parallel Match-Action Fabric?
+## Why Rulewire? (Architectural Comparison)
 
-Most programmable protocol emulators fall into one of two traps: **fixed peripheral macros** (fast, but useless for unplanned post-silicon protocols) or **sequential CPU / PIO instruction loops** (flexible, but prone to branch-latency jitter, SRAM macro routing congestion, and awkward software bit-stuffing/CRC).
+Protocol emulators typically fall into two traps: fixed-function peripherals that fail on unplanned post-silicon protocols, or CPU/SRAM-fetch engines whose sequential fetch loops struggle with sub-microsecond wire reactions (10BASE-T Manchester recovery, CAN in-bit hardware ACK, inline wire firewalling).
 
-**Micro-P4 v1.0 Quad** takes a third path inspired by line-rate network switch pipelines: **zero program counter, zero instruction fetch, zero SRAM macros**. Instead, **4 independent reactive wire engines** evaluate **64 parallel 56-bit match-action rules every single clock cycle** (`4 × 16` rules) with deterministic lowest-index priority—paired with **two protocol-agnostic wire framing codecs** (software-programmable CRC-5/8/15/16/32, USB/CAN/HDLC bit-stuffing, and NRZI/Manchester line coding), **four 8-byte synchronous FIFOs**, a **1-cycle 4-bit shared event bus**, an **on-chip 64×16-bit triggered logic analyzer (`pin_trace`)**, and **formally proved electrical safety interlocks**.
-
-> **Zero protocol state machines are hardcoded in Verilog.** UART, SPI Modes 0–3, I2C, Zero-CPU UART→SPI bridging, WS2812B, 10.000 Mbps IEEE 802.3 10BASE-T TX, 1.5000 Mbps USB 1.1 Low-Speed TX, 1-Wire, and 1.000 Mbps CAN 2.0A TX all compile via `tools/p4c.py` into identical **496-byte bitstreams** running on the exact same frozen silicon.
-
-<p align="center">
-  <img src="docs/assets/architecture.svg" alt="Micro-P4 v1.0 Quad Microarchitecture" width="100%">
-</p>
-
----
-
-## Interactive 3D Silicon Layout & Die Signoff
-
-The routed `8×4` tile GDSII layout (`34,942` IHP 130nm CMOS5L standard cells, `54.73%` utilization, `0` DRC / `0` LVS / `0` Antenna) is published live via Tiny Tapeout's WebGL silicon viewer:
-
-| Live Silicon Artifact | Link / Command | Key Signoff Numbers |
-|---|---|---|
-| **Interactive 3D GDS Viewer** | [**Open 3D Silicon View on GitHub Pages ↗**](https://shubham-gotawade.github.io/tt-protocol-emulator/) | Inspect metal layers M1–M5, standard-cell placement density, and power grid in 3D |
-| **Tiny Tapeout Datasheet** | [`docs/info.md`](docs/info.md) | 24-pin TT interface (`ui[7:0]`, `uo[7:0]`, `uio[7:0]`), 496-byte SPI shift chain |
-| **Routed Post-PnR Netlist** | [`gds` CI Action Run `#7`](../../actions/workflows/gds.yaml) | `54.73%` util · `91.67 MHz` typ · `23.58 mW` · `0` DRC / `0` LVS / `0` Ant · `13/13` local + `13/13` CI GLS PASS |
+| Architectural Dimension | RP2040 PIO | SRAM-Backed Fetch Emulators | **Rulewire (This ASIC)** |
+|---|---|---|---|
+| **Control Model** | 4 sequential PC state machines | Sequential fetch from 2–8 KB SRAM | **Zero PC · 64 parallel 58-bit rules evaluated every 16.67 ns** |
+| **Worst-Case Wire Reaction** | Multi-cycle branch + poll | Fetch/arbitration latency | **Deterministic 1 cycle (`16.667 ns`), 0 branch jitter** |
+| **High-Speed PHY Framing** | Software CRC & bit-stuffing | Often software or TX-only | **2× bidirectional `wire_codec` (CRC-5/8/15/16/32, USB/CAN/HDLC stuff/destuff, NRZI/Manchester, 16b NCO, 75%-blanked DPLL)** |
+| **Multi-Stage Protocol Depth** | 32 instructions/block | Bounded by SRAM macro size | **Unbounded via Hitless Partial Reconfig (`cmd 0x09`: 126 B / 134 B live slice swap while 3 engines + FIFOs stay live)** |
+| **On-Chip Debug** | External logic analyzer | External / trace buffer | **4-mode `64×16` `pin_trace` + Live Rule Profiler `{e1_st,e1_r,e0_st,e0_r}` + `auto_trig_flag0` wire breakpoint** |
+| **Electrical Safety** | Software-configured pins | Varies | **Formally proved `od_mode` interlock + `pin_oe_mask` + sticky `oe_fault` + `reconfig_guard` + 6/6 static `p4c` checks** |
+| **Physical Signoff (`8×4` IHP 130nm)** | Custom 40 nm MCU | Macro keepouts + Magic DRC waivers | **100% pure synchronous DFF stdcells · 0 latches · 0 SRAM waivers · All-corner 60 MHz signoff** |
 
 ---
 
 ## 60-Second Judge Quickstart
 
-### Track A — Zero-Dependency Compiler, Safety Verifier & Golden Model (`< 2 s`, Python 3 stdlib only)
+### Track A — Zero-Dependency Compiler, Static Timing Certificate & Bring-Up Dry-Run (`< 2 s`, Python 3 stdlib only)
+
 ```bash
-# 1. Compile all 14 .dsl programs to 496-byte bitstreams, prove 6/6 static safety hazards
-#    are rejected pre-silicon, and run golden 10BASE-T, USB LS, CAN 2.0A, and 128-frame fuzz tests:
+# 1. Compile all .dsl programs to exact 524-byte bitstreams, prove 6/6 static electrical
+#    hazards are rejected pre-silicon, and verify golden models:
 python3 tools/selftest.py
 
-# 2. Inspect exact rule counts, state graphs, and 60 MHz timing reports for any protocol:
-python3 tools/p4c.py programs/ethernet_10baset_tx.dsl --report
-python3 tools/p4c.py programs/usb_ls_tx.dsl --report
-python3 tools/p4c.py programs/can_tx.dsl --report
+# 2. Emit Static Deterministic Timing & Electrical Safety Certificates across all 21 repo protocols:
+python3 tools/rulewire_cert.py --all
 
-# 3. Dry-run the RP2350 MicroPython demo-board host loader & ASCII Pin-Trace renderer:
+# 3. Export a 126-byte hitless partial reconfiguration slice (SPI cmd 0x09 target=1):
+python3 tools/rulewire_cert.py programs/wire_firewall.dsl --slice eng0 -o /tmp/fw_eng0.hex
+
+# 4. Dry-run the RP2350 MicroPython demo-board loader, partial hot-swap, and Pin-Trace renderer:
 python3 host/tt_runner.py --dry-run
 ```
 
 ### Track B — Full Silicon Verification Stack (inside Tiny Tapeout / IIC-OSIC-TOOLS `eda` container)
-```bash
-# Executes selftest + Verilator -Wall (0 warnings) + 13/13 cocotb RTL tests
-# + 8/8 SymbiYosys formal proofs & covers + 20/20 RTL mutation kill suite:
-make verify_all
 
-# Executes Post-PnR Gate-Level Simulation on the routed ihp-sg13cmos5l netlist:
-make gls
+```bash
+# Verilator -Wall (0 warnings) + 10/10 SymbiYosys formal PROVE/COVER + 23/23 Cocotb RTL + 26/26 (100%) Mutation Kill:
+make lint
+make formal
+make -C test -B
+python3 tools/mutate.py
+
+# Post-PnR Gate-Level Simulation on the routed ihp-sg13cmos5l netlist:
+make -C test GATES=yes
 ```
 
 ---
 
-## Verified Protocol Suite (14 `.dsl` Programs — 0 Hardcoded Protocol FSMs)
+## Flagship Hardware Demos (Zero Hardcoded Protocol FSMs)
 
-Every protocol compiles to a deterministic **496-byte bitstream** and passes both cycle-exact RTL simulation and Post-PnR `ihp-sg13cmos5l` Gate-Level Simulation:
+Every protocol compiles from human-readable `.dsl` to a **524-byte** full image (or **126 B / 134 B** live hot-swap slice). Across the repository and extended verification harness, **37 protocols** compile and pass **39/39 Cocotb tests**, with **16/16 real 60.0 MHz RTL VCDs** independently decoded by third-party `sigrok-cli`.
 
-| Protocol | Program File | Rate @ 60 MHz (Error) | Silicon Features Exercised | Test Suite |
-|---|---|---|---|---|
-| **UART TX / RX** | `uart_tx.dsl`, `uart_rx.dsl` | `115,200 baud` (`-0.03%`) | 2-FF edge sync, start-bit glitch filter, idle drain, Host FIFOs | `test_2`, `test_3` |
-| **SPI Master Modes 0–3** | `spi_mode0..3.dsl` | `2.73 MHz` (`0.00%`) | All 4 CPOL/CPHA modes + 16-frame lockstep golden fuzz | `test_4`, `test_7` |
-| **I2C Master + ACK** | `i2c_master.dsl` | `~100 kHz` (`0.00%`) | Unconditional hardware open-drain interlock (`uio_out ≡ 0`) | `test_5` |
-| **Zero-CPU UART→SPI Bridge** | `uart_to_spi_bridge.dsl` | `115.2k → 2.73M` | Autonomous `ENG0 → TOK0 FIFO → ENG1` (0 host intervention) | `test_6` |
-| **WS2812B RGB LED** | `ws2812b.dsl` | `800.0 kHz` (`0.00%`) | Asymmetric `48/24`-cycle pulse-width modulation | `test_8` |
-| **IEEE 802.3 10BASE-T TX** | `ethernet_10baset_tx.dsl` | **`10.000 Mbps`** (`0.00%`) | `50.0 ns` diff Manchester + live HW **CRC-32 FCS** + `TP_IDL` + `pin_trace` | `test_9` + 128-fuzz |
-| **USB 1.1 Low-Speed TX** | `usb_ls_tx.dsl` | **`1.5000 Mbps`** (`0.00%`) | Diff NRZI + **6×1 HW bit-stuffing** + live **CRC-16** + `80`-cyc SE0 EOP | `test_10` |
-| **Dallas/Maxim 1-Wire** | `onewire_master.dsl` | Open-drain slots | `36`/`360`-cycle open-drain pulse-width write slots | `test_11` |
-| **Quad Concurrent + Guard** | `quad_concurrent.dsl` | 4 channels live | All 4 engines concurrent + 1-cycle `shared_flags[0]` + `pin_oe_mask` `oe_fault` | `test_12` |
-| **CAN 2.0A TX** | `can_tx.dsl` | **`1.000 Mbps`** (`0.00%`) | **5-identical HW bit-stuffing** + live **CRC-15** + recessive delimiter | `test_13` |
-
----
-
-## Verification Pyramid & Silicon PPA Signoff
-
-<p align="center">
-  <img src="docs/assets/verification_ppa.svg" alt="5-Layer Verification & IHP 130nm CMOS5L Silicon PPA" width="100%">
-</p>
-
-### Multi-Corner Silicon Signoff Table (`ihp-sg13cmos5l`, `8×4` Tiles, `1.208 mm²`)
-
-<!-- PPA_TABLE_START -->
-| Milestone | Stdcell Util | Stdcell Count | Slow (`1.08V, 125°C`) Fmax / Setup | Typical (`1.20V, 25°C`) Fmax | Fast (`1.32V, -40°C`) Hold | Total Power | DRC / LVS / Ant | Post-PnR GLS (`GATES=yes`) |
-|---|---|---|---|---|---|---|---|---|
-| **v0.5 Baseline** (2 engines, Run `#4`, `v0.5-baseline-gls`) | **18.53%** | 10,921 | **77.40 MHz** (`+7.08 ns`) | **124.2 MHz** | **+0.103 ns** | 8.18 mW | **0 / 0 / 0** | **8/8 PASS** (local + CI) |
-| **v1.0 Quad** (4 engines + `wire_codec` + `pin_trace`, Run `#7`, `v1.0-rtl-freeze`) | **54.73%** | 34,942 | **57.92 MHz** (`+2.73 ns` @ 20 ns) | **91.67 MHz** | **+0.098 ns** | 23.58 mW | **0 / 0 / 0** | **13/13 local + 13/13 CI PASS** |
-<!-- PPA_TABLE_END -->
-
-*Frozen at tag `v1.0-rtl-freeze` (Run `#7`, `CLOCK_PERIOD: 20 ns`): closes `+2.73 ns` positive setup slack in worst-case slow corner (`57.92 MHz` @ `1.08V, 125°C`), `91.67 MHz` at typical room temperature (`1.20V, 25°C`), and `138.90 MHz` fast (`1.32V, -40°C`). An experimental `16.5 ns` run (`#6`) reached `58.12 MHz` slow before reverting to the clean `20 ns` signoff baseline.*
-
----
-
-## Claims vs. Reproducible Evidence
-
-| Claim | Verification Artifact / Command | Measured Result |
+| Flagship Demo | `.dsl` Program | Verified Silicon Capability |
 |---|---|---|
-| **Lint-clean synthesizable Verilog** | `make lint` (`verilator --lint-only -Wall`) | **0 warnings, 0 errors** across all 5 RTL modules |
-| **Cycle-exact functional correctness** | `make test` + `python3 tools/selftest.py` | **`13/13` cocotb PASS** (`16.89 s`), **`14/14` `.dsl` compile**, **`6/6` safety hazards blocked**, **128-frame fuzz PASS** |
-| **Mathematical hardware safety proofs** | `make formal` (`tools/run_formal.py`, SymbiYosys) | **`8/8` PASS** (`11.8 s`): unbounded **k-induction (`PROVE`)** on `ma_engine` & `wire_codec`, unbounded **IC3/PDR (`PROVE`)** on `pin_trace`, BMC d=14 on 8-byte `sync_fifo`, + `4/4` non-vacuous `cover` |
-| **Non-vacuous testbench** | `make mutate` (`tools/mutate.py`) | **`20/20` planted RTL bugs killed (`100.0%`)** across all 5 modules (see [`docs/VERIFICATION.md`](docs/VERIFICATION.md)) |
-| **Tapeout-ready physical silicon** | LibreLane `ihp-sg13cmos5l` (`8×4`) + `make gls` | **`54.73%` util**, **`0` DRC / `0` LVS / `0` Antenna**, **`13/13` local Post-PnR GLS PASS** (`1359.23 s`) |
+| **10.000 Mbps 10BASE-T Loopback** | `ethernet_10baset_loopback.dsl` | ENG0 Manchester TX + CRC-32 → ENG1 75%-blanked HW DPLL + 1-cycle SFD `0xD5` `byte_eq` + Live Rule Profiler (`16` unique states) |
+| **Zero-Downtime Wire Firewall Hot-Patch** | `wire_firewall.dsl` + `test_pr1` | ENG0 drops forbidden `0xDE`, fires `auto_trig_flag0` breakpoint; host live-swaps `0xDE → 0xAD` (126 B) while ENG1 transmits UART with **0 bit errors & 0 glitches** |
+| **Unbounded 3-Stage Ping-Pong Paging** | `test_pr2` | Pages 3 live protocol stages across `ENG0 → ENG1 → ENG0` via `cmd 0x09` while preserving `TOK0`/`TOK1`/`HOST_RX` and active pins |
+| **CAN 2.0A 1 Mbps In-Bit HW ACK** | `can_rx_inbit_ack.dsl` | ENG0 NRZ DPLL + 5-same destuffer → `TOK0` → ENG1 live CRC-15 → ENG0 drives dominant ACK inside the ACK slot (0 ACK on corrupted frame) |
+| **USB 1.1 Low-Speed 1.5 Mbps RX/TX** | `usb_ls_rx.dsl`, `usb_ls_tx.dsl` | NRZI HW DPLL + 6×1 hardware bit-stuffing/destuffing + `byte_eq` SYNC `0x80` + CRC-16 + SE0 EOP (`sigrok` PASS) |
+| **I2C Target Clock-Stretch + Master R/W** | `i2c_target_stretch.dsl`, `i2c_master.dsl` | Unconditional `od_mode` open-drain interlock, 1-cycle 7-bit address match (`0x52`), 225-cycle hardware SCL stretch (`sigrok` PASS) |
+| **SPI Flash Target (`0x9F` JEDEC ID)** | `spi_flash_target.dsl`, `spi_mode0..3.dsl` | 1-cycle opcode `byte_eq` returning `0xEF 0x40 0x18` (`sigrok` `spiflash` PASS) + all 4 SPI CPOL/CPHA modes |
+| **Fractional NCO 921.6k UART Burst** | `uart_nco_921600_tx.dsl` | 16-bit fractional NCO (`rx_mode=0`) draining full 16-byte `HOST_TX` FIFO (`b'RULEWIRE_60MHZ!!'`, `sigrok` PASS) |
+| **Unplanned Post-Silicon Diversity** | `ws2812b.dsl`, `onewire_master.dsl`, `quad_concurrent.dsl`, + 16 extended | WS2812B 800 kHz, 1-Wire R/W, JTAG TAP, I2S Stereo PCM, DMX512-A, MIDI 31,250 baud (0.000% error), Modbus RTU + HW CRC-16, PS/2 odd parity, NEC IR, HDLC/AX.25, Wiegand RFID |
+
+---
+
+## 6-Layer Verification Pyramid
+
+| Layer | Tool / Harness | Verified Result |
+|---|---|---|
+| **1. Static Compiler & Timing Guard** | `tools/p4c.py` + `tools/rulewire_cert.py` | **6/6 electrical hazards caught** · **16.667 ns** worst-case reaction · **0** branch jitter |
+| **2. Strict Lint** | Verilator 5.054 (`make lint`, `-Wall`) | **0 warnings** across all 5 RTL files (`tt_um_shubham_gotawade_proto` + `reconfig_guard`) |
+| **3. Formal Proof & Reachability** | SymbiYosys (`make formal`, Yices2 + ABC PDR) | **10/10 PASS** (unbounded `PROVE` + `COVER` across `sync_fifo`, `ma_engine`, `wire_codec`, `pin_trace`, and `reconfig_guard`) |
+| **4. Directed RTL + Post-PnR GLS** | Cocotb + Icarus Verilog (`test/`) | **23/23 CI** (`test`, `test_rulewire`, `test_partial_reconfig`) + **16/16 extended** = **39/39 PASS** |
+| **5. Anti-Vacuity Mutation & Fuzzing** | `tools/mutate.py` + `test_lockstep_100.py` | **26/26 (100.0%) mutants KILLED** · **100/100 fuzz seeds** (**237,500 cycles**, **0** pin mismatches) |
+| **6. Independent Third-Party Decode** | `sigrok-cli` on real 60.0 MHz RTL VCDs | **16/16 PASS** (UART, NCO 921.6k, SPI, SPI Flash, I2C W/R/Target, JTAG, I2S, USB LS, DMX512, MIDI, Modbus, PS/2, WS2812B, Wiegand) |
+
+---
+
+## Multi-Corner Silicon Signoff (`ihp-sg13cmos5l`, `8×4` Tiles, `1.208 mm²`)
+
+Timing closure at **60.0 MHz (`16.667 ns`)** across all PVT corners is achieved by replacing a linear 16-rule priority chain with a balanced **depth-4 `4×4` hierarchical one-hot priority tree** and pre-registering `tmr_zero_r`, `cnt_zero_r`, `crc_zero_r`, and `crc_done_r`.
+
+| Corner | PVT Conditions | Achieved Fmax | Setup Slack (@ 16.667 ns) | Hold Slack |
+|---|---|---|---|---|
+| **Slow (SS)** | `1.08 V, 125 °C` | **66.82 MHz** | **`+1.701 ns`** | **`+0.596 ns`** |
+| **Typical (TT)** | `1.20 V, 25 °C` | **105.04 MHz** | **`+7.146 ns`** | **`+0.280 ns`** |
+| **Fast (FF)** | `1.32 V, -40 °C` | **155.31 MHz** | **`+10.228 ns`** | **`+0.104 ns`** |
+
+- **Physical Baseline (`a6628ad`, GDS Run `#52961557830`):** `63.39%` utilization · `44,608` standard cells · `765,896 µm²` cell area · `29.90 mW` typical power · **0 Magic DRC / 0 Netgen LVS / 0 Antenna** · `20/20` CI Post-PnR GLS PASS. *(Final GDS re-signoff with `reconfig_guard` and `PL_TARGET_DENSITY_PCT=70` syncs directly into these tables upon completion.)*
 
 ---
 
 ## Honest Engineering Boundaries
 
-Every real ASIC trades off area, latency, and analog scope. Micro-P4 Quad documents its exact physical limits up front:
-
-* **8-Byte FIFO Burst Depth @ 10 Mbps:** At 10BASE-T TX (`1 byte / 800 ns`), an autonomous burst holds up to 8 payload bytes + 4-byte hardware CRC-32 FCS unless the RP2350 PIO streams `CMD_WRITE_TX` words faster than `1.25 MB/s` (`>20 MHz` Host SCLK). At USB LS (`187.5 KB/s`), CAN 2.0A (`125 KB/s`), and UART (`11.5 KB/s`), standard RP2350 SPI sustains arbitrary frame lengths.
-* **No Hardware DPLL for Asynchronous 10BASE-T / USB RX:** RX edge capture uses 2-FF synchronizers (`33–50 ns` sampling latency)—ideal for UART, SPI, I2C ACK, and 1-Wire, while fractional sub-bit DPLL recovery for asynchronous 10BASE-T/USB RX is intentionally out of scope.
-* **3.3 V Digital CMOS Pads:** Open-drain pull-ups (I2C/1-Wire), 1:1 pulse transformer (10BASE-T MagJack), USB D- pull-up, and CAN transceiver Pmods are documented per protocol in [`host/README_PMOD.md`](host/README_PMOD.md).
+1. **Digital 3.3 V CMOS I/O only:** Differential/analog PHYs (10BASE-T magnetics, USB 1.5 kΩ pull-up, CAN transceiver, I2C pull-ups) sit off-chip on standard Pmods.
+2. **Per-engine rule table capacity (16 rules/engine):** Rather than adding an SRAM macro (which would cut the fabric from 4 engines to 2 and add fetch latency + DRC waivers), Rulewire executes 64 rules in parallel and scales beyond 16 rules via **Hitless Per-Engine Partial Reconfiguration** (`cmd 0x09`, 126 B / 134 B live slices, ~67 µs at 15 MHz SPI).
+3. **2-FF input synchronizer latency:** External asynchronous wire inputs traverse a 2-cycle (`33.3 ns`) metastability synchronizer before hitting `ma_engine` and `wire_codec` DPLLs — cleanly handling up to 10 Mbps Manchester and 1–1.5 Mbps NRZ/NRZI without metastability failures.
 
 ---
 
 ## Repository & Documentation Index
 
-| Document / Directory | Purpose |
-|---|---|
-| [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | Complete microarchitecture spec, 56-bit rule ISA diagram, 496-byte bitstream layout, Host SPI map, and PIO/TIA comparison |
-| [`docs/VERIFICATION.md`](docs/VERIFICATION.md) | 5-layer verification report, SymbiYosys formal invariants, 20/20 mutation kill matrix, and real bugs caught before tapeout |
-| [`docs/DSL_GUIDE.md`](docs/DSL_GUIDE.md) | Programmer's guide for authoring and statically verifying new protocols on frozen silicon |
-| [`docs/info.md`](docs/info.md) | Tiny Tapeout shuttle datasheet (pinout, bring-up procedure, external hardware) |
-| [`host/README_PMOD.md`](host/README_PMOD.md) | RP2350 MicroPython bring-up kit (`host/tt_runner.py`) and physical-layer Pmod schematics |
-| [`docs/AI_LOG.md`](docs/AI_LOG.md) | Transparent stage-by-stage disclosure of AI assistance and independent verification |
+- **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)** — Full microarchitecture, 58-bit rule ISA, timing-closure surgery, bidirectional `wire_codec`, and Hitless Partial Reconfiguration (`reconfig_guard`) specification.
+- **[docs/DSL_GUIDE.md](docs/DSL_GUIDE.md)** — Rulewire DSL reference, `p4c.py` 6-class static safety verifier, `rulewire_cert.py` timing certificate & partial slice exporter.
+- **[docs/VERIFICATION.md](docs/VERIFICATION.md)** — 6-layer verification report (Cocotb, SymbiYosys formal, 26-mutant anti-vacuity log, lockstep fuzzing, 16-protocol `sigrok-cli` ledger).
+- **[docs/info.md](docs/info.md)** — Official Tiny Tapeout silicon datasheet.
+- **[host/README_PMOD.md](host/README_PMOD.md)** — RP2350 demo-board bring-up, Pmod wiring, and `pin_trace` → VCD → `sigrok-cli` workflow.

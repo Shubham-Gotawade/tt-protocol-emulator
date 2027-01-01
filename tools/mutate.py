@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-mutate.py — 24-Mutant Planted-Bug Anti-Vacuity Suite (Rulewire ASIC).
+mutate.py — 26-Mutant Planted-Bug Anti-Vacuity Suite (Rulewire ASIC).
 Injects 24 realistic RTL faults across all 5 Verilog modules into isolated temp
 copies of src/ (never modifying working files) and proves cocotb catches 24/24.
 """
@@ -36,11 +36,13 @@ MUTANTS = [
     ('M17_trace_never_done',        'pin_trace.v',  "done_r <= 1'b1;", "done_r <= 1'b0;", 'test', 'test_9_ethernet_10baset_tx_and_pin_trace'),
     ('M18_trace_rd_ptr_stuck',      'pin_trace.v',  "rd_idx <= rd_idx + 7'd1;", 'rd_idx <= rd_idx;', 'test', 'test_9_ethernet_10baset_tx_and_pin_trace'),
     ('M19_token_fifo_disconnected', 'project.v',    'wire tok0_push_w = e0_psh_t0 || e1_psh_t0 || e2_psh_t0 || e3_psh_t0;', "wire tok0_push_w = 1'b0;", 'test', 'test_6_zero_cpu_uart_to_spi_bridge'),
-    ('M20_pin_oe_mask_bypassed',    'project.v',    "wire [7:0] safe_uio_oe  = cfg_en ? 8'd0 : (raw_uio_oe & pin_oe_mask);", "wire [7:0] safe_uio_oe  = cfg_en ? 8'd0 : raw_uio_oe;", 'test', 'test_12_quad_concurrent_and_pin_ownership_guard'),
+    ('M20_pin_oe_mask_bypassed',    'project.v',    "assign safe_uio_oe      = gated_uio_oe & pin_oe_mask;", "assign safe_uio_oe      = gated_uio_oe;", 'test', 'test_12_quad_concurrent_and_pin_ownership_guard'),
     ('M21_byte_eq_stuck_zero',      'ma_engine.v',  "wire byte_eq   = (((shift_reg ^ match_val) & match_mask) == 8'd0);", "wire byte_eq   = 1'b0;", 'test_rulewire', 'test_r4_i2c_target_addr_match_clock_stretch'),
     ('M22_manchester_dpll_broken',  'wire_codec.v', 'if (rx_edge && (dpll_cnt >= dpll_sample)) begin', "if (1'b0) begin", 'test_rulewire', 'test_r1_ethernet_10baset_tx_rx_loopback_and_profiler'),
     ('M23_nrzi_dpll_polarity_flip', 'wire_codec.v', 'dpll_rx_bit_r <= (rx_lvl == dpll_prev_lvl);', 'dpll_rx_bit_r <= (rx_lvl != dpll_prev_lvl);', 'test_rulewire', 'test_r2_usb_ls_rx_dpll_6x1_destuffer'),
     ('M24_nco_tick_disabled',       'wire_codec.v', 'dpll_tick_r <= nco_sum[16];', "dpll_tick_r <= 1'b0;", 'test_rulewire', 'test_r6_fractional_nco_921600_and_16b_fifo'),
+    ('M25_reconfig_out_hold_dropped', 'project.v', 'assign eng0_final_out = (e0_cfg && !full_cfg) ? eng0_out_hold : eng0_raw_out;', 'assign eng0_final_out = eng0_raw_out;', 'test_partial_reconfig', 'test_pr1_zero_downtime_firewall_hot_patch'),
+    ('M26_reconfig_non_interfer_brk', 'project.v', "wire is_full = (cfg_target == 3'd0) || (cfg_target == 3'd7);", "wire is_full = 1'b1;", 'test_partial_reconfig', 'test_pr2_unbounded_multistage_pingpong_paging'),
 ]
 
 
