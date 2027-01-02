@@ -202,8 +202,8 @@ def main():
     (DOCS_DIR / "data").mkdir(parents=True, exist_ok=True)
 
     (DOCS_DIR / "index.html").write_text(html)
-    (DOCS_DIR / "site.js").write_text(js)
-    shutil.copy2(SITE_SRC / "site.css", DOCS_DIR / "site.css")
+    (DOCS_DIR / "assets/site.js").write_text(js)
+    shutil.copy2(SITE_SRC / "site.css", DOCS_DIR / "assets/site.css")
     (DOCS_DIR / ".nojekyll").write_text("")
 
     for jf in ("ppa.json", "sigrok_manifest.json", "traces.json"):
@@ -211,13 +211,13 @@ def main():
 
     # Verify zero stale strings in published docs website
     stale_re = re.compile(r"a6628ad|66\.82|105\.04|155\.31|44,608|63\.39|29\.90|36 / 36|8 / 8|24 / 24|53087858036|52961557830|tt_um_shubham_gotawade_proto\.v")
-    for fn in ("index.html", "site.js", "data/ppa.json"):
+    for fn in ("index.html", "assets/site.js", "data/ppa.json"):
         hits = stale_re.findall((DOCS_DIR / fn).read_text())
         if hits:
             raise RuntimeError(f"Stale tokens left in docs/{fn}: {hits}")
 
     print("PUBLISHED EDITORIAL WEBSITE -> docs/")
-    for fn in ("index.html", "site.css", "site.js", ".nojekyll", "data/ppa.json", "data/sigrok_manifest.json", "data/traces.json", "assets/die_8x4.webp"):
+    for fn in ("index.html", "assets/site.css", "assets/site.js", ".nojekyll", "data/ppa.json", "data/sigrok_manifest.json", "data/traces.json", "assets/die_8x4.webp"):
         p = DOCS_DIR / fn
         print(f"  docs/{fn:<28} {p.stat().st_size:>8,} B")
 
