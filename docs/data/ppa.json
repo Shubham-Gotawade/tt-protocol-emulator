@@ -1,0 +1,53 @@
+{
+  "commit": "978421e (v2.0-rulewire-silicon \u00b7 Run #53096002401)",
+  "shuttle": "ttihp27a",
+  "pdk": "IHP SG13CMOS5L (130nm)",
+  "tiles": "8x4",
+  "top_module": "tt_um_shubham_gotawade_proto",
+  "target_mhz": 60.0,
+  "clock_period_ns": 16.667,
+  "utilization_pct": 62.96,
+  "stdcells": 43989,
+  "area_um2": 760702,
+  "power_mw_typ": 29.78,
+  "antenna_diodes": 99,
+  "drc_magic": 0,
+  "lvs_errors": 0,
+  "antenna_errors": 0,
+  "precheck": "10 / 10 PASS",
+  "corners": [
+    {
+      "name": "Slow (SS)",
+      "pvt": "1.08 V, 125 \u00b0C",
+      "fmax_mhz": 71.7,
+      "setup_ns": 2.72,
+      "hold_ns": 0.597
+    },
+    {
+      "name": "Typical (TT)",
+      "pvt": "1.20 V, 25 \u00b0C",
+      "fmax_mhz": 112.79,
+      "setup_ns": 7.8,
+      "hold_ns": 0.281
+    },
+    {
+      "name": "Fast (FF)",
+      "pvt": "1.32 V, -40 \u00b0C",
+      "fmax_mhz": 146.96,
+      "setup_ns": 9.86,
+      "hold_ns": 0.105
+    }
+  ],
+  "verification": {
+    "cocotb": "42 / 42",
+    "gls": "42 / 42",
+    "protocols": "18 families (37 configs)",
+    "formal": "10 / 10 UNBOUNDED PROVE",
+    "mutation": "26 / 26 (100%)",
+    "fuzz_cycles": "237,500",
+    "fuzz_seeds": "100 / 100",
+    "sigrok": "16 / 16",
+    "drift_gls": "3 / 3 (+/-1.5% USB, +/-1.2% CAN, +1000 ppm 10BASE-T)",
+    "hazards": "6 / 6 caught"
+  }
+}

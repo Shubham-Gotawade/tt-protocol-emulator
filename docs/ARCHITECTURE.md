@@ -48,7 +48,7 @@ Each engine holds 16 rules of **58 bits** (`30-bit` match predicate + `28-bit` a
 ### Timing Closure Surgery (`16.667 ns` All-Corner Signoff)
 1. **Balanced Depth-4 `4×4` Hierarchical One-Hot Priority Tree:** Splits the 16 rule hits into four 4-rule groups with parallel local one-hot encoders and a 4-way group selector, slashing priority depth from 16 cascaded muxes to 4 levels.
 2. **Pre-Registered Zero Predicates:** `tmr_zero_r`, `cnt_zero_r`, `crc_zero_r`, and `crc_done_r` are evaluated on the prior clock edge (`tmr == 16'd1 && dec`), removing wide 16-bit comparators from the rule-match critical path.
-3. **Result:** Worst-case slow corner (`1.08 V, 125 °C`) closes at **66.82 MHz (`+1.701 ns` setup, `+0.596 ns` hold)**; typical reaches **105.04 MHz**; fast reaches **155.31 MHz**.
+3. **Result:** Worst-case slow corner (`1.08 V, 125 °C`) closes at **71.70 MHz (`+2.72 ns` setup, `+0.597 ns` hold)**; typical reaches **112.79 MHz**; fast reaches **146.96 MHz**.
 
 ---
 

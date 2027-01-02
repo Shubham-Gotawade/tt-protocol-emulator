@@ -1,0 +1,359 @@
+{
+  "passed": 16,
+  "total": 16,
+  "results": [
+    {
+      "label": "UART TX 115.2k",
+      "vcd": "rtl_uart_tx.vcd",
+      "decoder": "uart:rx=tx:baudrate=115200",
+      "expected": [
+        "48",
+        "49"
+      ],
+      "passed": true,
+      "annotation_count": 22,
+      "sample_annotations": [
+        "uart-1: Start bit",
+        "uart-1: 0",
+        "uart-1: 0",
+        "uart-1: 0",
+        "uart-1: 1",
+        "uart-1: 0",
+        "uart-1: 0",
+        "uart-1: 1"
+      ]
+    },
+    {
+      "label": "UART NCO 921.6k (16B)",
+      "vcd": "rtl_uart_nco_921600.vcd",
+      "decoder": "uart:rx=tx:baudrate=921600",
+      "expected": [
+        "52",
+        "55",
+        "4C",
+        "45",
+        "57",
+        "49",
+        "21"
+      ],
+      "passed": true,
+      "annotation_count": 176,
+      "sample_annotations": [
+        "uart-1: Start bit",
+        "uart-1: 0",
+        "uart-1: 1",
+        "uart-1: 0",
+        "uart-1: 0",
+        "uart-1: 1",
+        "uart-1: 0",
+        "uart-1: 1"
+      ]
+    },
+    {
+      "label": "SPI Master Mode 0",
+      "vcd": "rtl_spi_mode0.vcd",
+      "decoder": "spi:clk=sclk:mosi=mosi:cs=cs",
+      "expected": [
+        "A5"
+      ],
+      "passed": true,
+      "annotation_count": 10,
+      "sample_annotations": [
+        "spi-1: 1",
+        "spi-1: 0",
+        "spi-1: 1",
+        "spi-1: 0",
+        "spi-1: 0",
+        "spi-1: 1",
+        "spi-1: 0",
+        "spi-1: 1"
+      ]
+    },
+    {
+      "label": "SPI Flash Target (0x9F)",
+      "vcd": "rtl_spi_flash_target.vcd",
+      "decoder": "spi:cs=cs:clk=clk:mosi=mosi:miso=miso,spiflash",
+      "expected": [
+        "9F",
+        "EF",
+        "40",
+        "18"
+      ],
+      "passed": true,
+      "annotation_count": 79,
+      "sample_annotations": [
+        "spiflash-1: Command: Read identification (RDID)",
+        "spi-1: 0",
+        "spi-1: 0",
+        "spi-1: 0",
+        "spi-1: 0",
+        "spi-1: 0",
+        "spi-1: 0",
+        "spi-1: 0"
+      ]
+    },
+    {
+      "label": "I2C Master Write",
+      "vcd": "rtl_i2c_master.vcd",
+      "decoder": "i2c:scl=scl:sda=sda",
+      "expected": [
+        "Start",
+        "53",
+        "Stop"
+      ],
+      "passed": true,
+      "annotation_count": 13,
+      "sample_annotations": [
+        "i2c-1: Start",
+        "i2c-1: 0",
+        "i2c-1: 1",
+        "i2c-1: 1",
+        "i2c-1: 0",
+        "i2c-1: 0",
+        "i2c-1: 1",
+        "i2c-1: 0"
+      ]
+    },
+    {
+      "label": "I2C Master Read",
+      "vcd": "rtl_i2c_master_read.vcd",
+      "decoder": "i2c:scl=scl:sda=sda",
+      "expected": [
+        "Start",
+        "53",
+        "6D",
+        "NACK",
+        "Stop"
+      ],
+      "passed": true,
+      "annotation_count": 23,
+      "sample_annotations": [
+        "i2c-1: Start",
+        "i2c-1: 1",
+        "i2c-1: 1",
+        "i2c-1: 1",
+        "i2c-1: 0",
+        "i2c-1: 0",
+        "i2c-1: 1",
+        "i2c-1: 0"
+      ]
+    },
+    {
+      "label": "I2C Target Clock-Stretch",
+      "vcd": "rtl_i2c_target_stretch.vcd",
+      "decoder": "i2c:scl=scl:sda=sda",
+      "expected": [
+        "Start",
+        "52",
+        "ACK",
+        "Stop"
+      ],
+      "passed": true,
+      "annotation_count": 13,
+      "sample_annotations": [
+        "i2c-1: Start",
+        "i2c-1: 0",
+        "i2c-1: 0",
+        "i2c-1: 1",
+        "i2c-1: 0",
+        "i2c-1: 0",
+        "i2c-1: 1",
+        "i2c-1: 0"
+      ]
+    },
+    {
+      "label": "IEEE 1149.1 JTAG TAP",
+      "vcd": "rtl_jtag_master.vcd",
+      "decoder": "jtag:tck=tck:tms=tms:tdi=tdi:tdo=tdi",
+      "expected": [
+        "RUN-TEST/IDLE",
+        "SELECT-DR-SCAN",
+        "CAPTURE-DR",
+        "SHIFT-DR",
+        "UPDATE-DR"
+      ],
+      "passed": true,
+      "annotation_count": 31,
+      "sample_annotations": [
+        "jtag-1: RUN-TEST/IDLE",
+        "jtag-1: SELECT-DR-SCAN",
+        "jtag-1: CAPTURE-DR",
+        "jtag-1: SHIFT-DR",
+        "jtag-1: SHIFT-DR",
+        "jtag-1: 1",
+        "jtag-1: 1",
+        "jtag-1: SHIFT-DR"
+      ]
+    },
+    {
+      "label": "Philips I2S Stereo PCM",
+      "vcd": "rtl_i2s_audio.vcd",
+      "decoder": "i2s:sck=sck:ws=ws:sd=sd",
+      "expected": [
+        "000000a5",
+        "0000003c",
+        "000000f1",
+        "00000028"
+      ],
+      "passed": true,
+      "annotation_count": 4,
+      "sample_annotations": [
+        "i2s-1: Left channel: 000000a5",
+        "i2s-1: Right channel: 0000003c",
+        "i2s-1: Left channel: 000000f1",
+        "i2s-1: Right channel: 00000028"
+      ]
+    },
+    {
+      "label": "USB 1.1 LS Signalling",
+      "vcd": "rtl_usb_ls.vcd",
+      "decoder": "usb_signalling:dp=dp:dm=dm:signalling=low-speed",
+      "expected": [
+        "SOP",
+        "EOP"
+      ],
+      "passed": true,
+      "annotation_count": 45,
+      "sample_annotations": [
+        "usb_signalling-1: SOP",
+        "usb_signalling-1: 0",
+        "usb_signalling-1: K",
+        "usb_signalling-1: 1",
+        "usb_signalling-1: K",
+        "usb_signalling-1: 1",
+        "usb_signalling-1: K",
+        "usb_signalling-1: 0"
+      ]
+    },
+    {
+      "label": "DMX512-A Stage Lighting",
+      "vcd": "rtl_dmx512.vcd",
+      "decoder": "dmx512:dmx=dmx",
+      "expected": [
+        "Break",
+        "MAB",
+        "Start code",
+        "255 / 0xff",
+        "127 / 0x7f"
+      ],
+      "passed": true,
+      "annotation_count": 43,
+      "sample_annotations": [
+        "dmx512-1: Break",
+        "dmx512-1: MAB",
+        "dmx512-1: Start bit",
+        "dmx512-1: 0",
+        "dmx512-1: 0",
+        "dmx512-1: 0",
+        "dmx512-1: 0",
+        "dmx512-1: 0"
+      ]
+    },
+    {
+      "label": "MIDI 1.0 (31,250 Exact)",
+      "vcd": "rtl_midi_tx.vcd",
+      "decoder": "uart:rx=midi:baudrate=31250,midi",
+      "expected": [
+        "note on",
+        "60",
+        "127"
+      ],
+      "passed": true,
+      "annotation_count": 34,
+      "sample_annotations": [
+        "uart-1: Start bit",
+        "uart-1: 0",
+        "uart-1: 0",
+        "uart-1: 0",
+        "uart-1: 0",
+        "uart-1: 1",
+        "uart-1: 0",
+        "uart-1: 0"
+      ]
+    },
+    {
+      "label": "Modbus RTU + HW CRC-16",
+      "vcd": "rtl_modbus_rtu.vcd",
+      "decoder": "uart:rx=tx:baudrate=500000,modbus",
+      "expected": [
+        "Slave ID: 1",
+        "Read Holding Registers",
+        "Byte count: 2"
+      ],
+      "passed": true,
+      "annotation_count": 82,
+      "sample_annotations": [
+        "uart-1: Start bit",
+        "uart-1: 1",
+        "uart-1: 0",
+        "uart-1: 0",
+        "uart-1: 0",
+        "uart-1: 0",
+        "uart-1: 0",
+        "uart-1: 0"
+      ]
+    },
+    {
+      "label": "PS/2 Open-Drain + Parity",
+      "vcd": "rtl_ps2_tx.vcd",
+      "decoder": "ps2:clk=clk:data=data",
+      "expected": [
+        "Data: 1c",
+        "Parity OK"
+      ],
+      "passed": true,
+      "annotation_count": 15,
+      "sample_annotations": [
+        "ps2-1: 0",
+        "ps2-1: 0",
+        "ps2-1: 0",
+        "ps2-1: 1",
+        "ps2-1: 1",
+        "ps2-1: 1",
+        "ps2-1: 0",
+        "ps2-1: 0"
+      ]
+    },
+    {
+      "label": "WS2812B 800kHz RGB LED",
+      "vcd": "rtl_ws2812b.vcd",
+      "decoder": "rgb_led_ws281x:din=din",
+      "expected": [
+        "55aaf0"
+      ],
+      "passed": true,
+      "annotation_count": 26,
+      "sample_annotations": [
+        "rgb_led_ws281x-1: 1",
+        "rgb_led_ws281x-1: 0",
+        "rgb_led_ws281x-1: 1",
+        "rgb_led_ws281x-1: 0",
+        "rgb_led_ws281x-1: 1",
+        "rgb_led_ws281x-1: 0",
+        "rgb_led_ws281x-1: 1",
+        "rgb_led_ws281x-1: 0"
+      ]
+    },
+    {
+      "label": "Wiegand Dual-Rail RFID",
+      "vcd": "rtl_wiegand26.vcd",
+      "decoder": "wiegand:d0=d0:d1=d1",
+      "expected": [
+        "wiegand-1: 0",
+        "wiegand-1: 1"
+      ],
+      "passed": true,
+      "annotation_count": 23,
+      "sample_annotations": [
+        "wiegand-1: 0",
+        "wiegand-1: 0",
+        "wiegand-1: 1",
+        "wiegand-1: 0",
+        "wiegand-1: 1",
+        "wiegand-1: 0",
+        "wiegand-1: 1",
+        "wiegand-1: 1"
+      ]
+    }
+  ]
+}

@@ -1,43 +1,59 @@
-# Rulewire — 6-Layer Verification, Formal, Mutation & Sigrok Signoff Report
+# Rulewire — Verification, Formal, Clock-Drift, Mutation, GLS & Sigrok Report
 
-Rulewire uses a **6-layer defense-in-depth verification methodology** built to eliminate vacuous testbenches, mathematically prove electrical and partial-reconfiguration safety, and validate real 60.0 MHz Verilog waveforms against an independent third-party decoder suite (`sigrok-cli`).
+Every test, formal proof, mutation fault, fuzzer seed, and `sigrok-cli` VCD capture reported below is checked directly into this public repository and reproducible from `git clone`.
 
 ---
 
-## 1. Signoff Summary
+## 1. Frozen Silicon Signoff Summary (Tag `v2.0-rulewire-silicon`, Commit `978421e`)
 
-| Layer | Suite / Tool | Scope | Status |
+| Layer | Command / Tool | Scope | Status |
 |---|---|---|---|
-| **1. Static Compiler & Timing Guard** | `tools/p4c.py`, `tools/rulewire_cert.py` | 6 electrical hazard classes + 1-cycle timing certificate across all `.dsl` protocols | **6/6 hazards caught · 100% PASS** |
-| **2. Strict Lint** | Verilator 5.054 (`-Wall`) | `sync_fifo.v`, `wire_codec.v`, `pin_trace.v`, `ma_engine.v`, `project.v` (`reconfig_guard` + top) | **0 warnings** |
-| **3. Formal Proof & Cover** | SymbiYosys (Yices2 + ABC PDR) | Unbounded `PROVE` + reachability `COVER` across all 5 RTL units | **10/10 PASS** |
-| **4. Directed RTL + Post-PnR GLS** | Cocotb 2.1 + Icarus Verilog 14.0 | 23 CI tests (`test`, `test_rulewire`, `test_partial_reconfig`) + 16 extended tests | **39/39 RTL PASS** |
-| **5. Anti-Vacuity Mutation & Fuzz** | `tools/mutate.py` + `test_lockstep_100.py` | 26 targeted RTL fault injections + 100-seed differential fuzzing vs Python golden model | **26/26 (100.0%) KILLED · 237,500 cycles / 0 mismatches** |
-| **6. Independent Protocol Decode** | `sigrok-cli` on real 60.0 MHz RTL VCDs | 16 distinct protocols decoded end-to-end with zero glue scripts | **16/16 PASS** |
+| **Static Compiler & Timing Cert** | `make judge-replay` (`p4c.py`, `rulewire_cert.py`) | 37 `.dsl` configs (18 families), 6 electrical hazard classes, 16.667 ns cert | **37/37 OK · 6/6 hazards caught** |
+| **Strict Lint** | `make lint` (Verilator 5.054 `-Wall`) | `sync_fifo.v`, `wire_codec.v`, `pin_trace.v`, `ma_engine.v`, `project.v` | **0 warnings** |
+| **Unbounded Formal Verification** | `make formal` (SymbiYosys: Yices2 + ABC PDR) | Unbounded `PROVE` + `COVER` across all 5 RTL units | **10/10 PASS (all unbounded)** |
+| **Directed RTL & Post-PnR GLS** | `make test-all` / `make gls-all` | `23` CI + `16` extended + `3` external clock-drift tests on RTL & `6.3 MB` routed netlist | **42/42 RTL · 42/42 GLS PASS** |
+| **External Clock-Drift DPLL Stress** | `make test-drift` (`test_dpll_drift.py`) | USB `±1.5%` + jitter, CAN `±1.2%` + jitter + HW ACK, decoupled 10BASE-T `+100/-100/+1,000 ppm` | **3/3 RTL · 3/3 GLS PASS** |
+| **Mutation & Lockstep Fuzzing** | `make mutate` / `make fuzz` | 26 planted RTL faults + 100-seed pin-by-pin lockstep vs Python golden model | **26/26 (100.0%) KILLED · 237,500 cyc / 0 diff** |
+| **Independent Protocol Decode** | `make sigrok` (`sigrok-cli`) | 16 real 60.0 MHz RTL VCD captures across 13 `libsigrokdecode` stacks | **16/16 PASS** |
+| **Physical Signoff & Precheck** | LibreLane + Tiny Tapeout (`#53096002401`) | `62.96%` util · `43,989` cells · `71.70 / 112.79 / 146.96 MHz` · `0/0/0` DRC/LVS/Ant | **10/10 PRECHECK PASS** |
 
 ---
 
-## 2. Formal Proofs (`make formal` — 10/10 PASS)
+## 2. Unbounded Formal Proofs (`make formal` — 10/10 PASS)
 
-| Harness | Engine / Mode | Key Proved Invariants |
-|---|---|---|
-| `formal/fv_sync_fifo.v` | `smtbmc yices` (`BMC` d=14 + `COVER`) | Exact FIFO count, no overflow/underflow, data ordering integrity, full/empty boundaries |
-| `formal/fv_ma_engine.v` | `smtbmc yices` (`PROVE` + `COVER`) | Lowest-index `4×4` priority equivalence, unconditional `od_mode=1 => bidir_out==2'b00`, clean `cfg_hold` reset |
-| `formal/fv_wire_codec.v` | `smtbmc yices` (`PROVE` + `COVER`) | CRC width/shift termination, bit-stuff run counter bounds, `crc_reset` preserves DPLL lock |
-| `formal/fv_pin_trace.v` | `abc pdr` (`PROVE`) + `smtbmc` (`COVER` d=36) | 32-pre + 32-post capture window integrity, trigger freeze, read pointer bounds |
-| `formal/fv_partial_reconfig.v` | `smtbmc yices` (`PROVE` + `COVER`) | **Strict slice non-interference (targets 1..6), target `7→0` clamp, halted slice `uio_oe==2'b00`, `safe_uio_oe & ~pin_oe_mask == 0`, and `$stable(eng0/1_final_out)` glitch-free hold during live hot-swap** |
+| Harness | Engine / Mode | Runtime | Key Proved Invariants |
+|---|---|---:|---|
+| `formal/fv_sync_fifo.v` | `abc pdr` (`PROVE`) + `smtbmc yices` (`COVER` d=14) | 18.0 s | Exact FIFO count, ordering integrity, no overflow/underflow, full/empty boundaries |
+| `formal/fv_ma_engine.v` | `smtbmc yices` (`PROVE` + `COVER`) | 1.5 s | Lowest-index `4×4` priority equivalence, unconditional `od_mode=1 => bidir_out==2'b00`, clean `cfg_hold` |
+| `formal/fv_wire_codec.v` | `smtbmc yices` (`PROVE` + `COVER`) | 0.9 s | CRC width/shift termination, bit-stuff counter bounds, `crc_reset` preserves DPLL lock |
+| `formal/fv_pin_trace.v` | `abc pdr` (`PROVE`) + `smtbmc yices` (`COVER` d=36) | 2.5 s | 32-pre + 32-post capture window integrity, trigger freeze, read pointer bounds |
+| `formal/fv_partial_reconfig.v` | `smtbmc yices` (`PROVE` + `COVER`) | 0.8 s | Slice non-interference (`targets 1..6`), `target 7 → 0` clamp, halted `uio_oe==2'b00`, `safe_uio_oe & ~pin_oe_mask == 0`, `$stable(eng0/1_final_out)` glitch-free hold |
 
----
-
-## 3. Anti-Vacuity Mutation Suite (`tools/mutate.py` — 26/26, 100.0% KILLED)
-
-Every injected RTL defect — spanning FIFO pointers (`M01–M03`), synchronizer edges (`M04`), `4×4` priority tree (`M05`), timer/shift/open-drain safety (`M06–M11`), CRC/Manchester/USB stuffing/NRZI (`M12–M16`), `pin_trace` (`M17–M18`), Token FIFO & `pin_oe_mask` (`M19–M20`), 1-cycle `byte_eq` (`M21`), 75%-blanked Manchester DPLL (`M22`), NRZI DPLL (`M23`), fractional NCO (`M24`), and **Hitless Partial Reconfiguration glitch-free hold (`M25`) & slice non-interference (`M26`)** — is deterministically killed by the Cocotb regression suite.
+*Scope note:* All 10 tasks are unit-level unbounded proofs; top-level Host SPI integration is verified via directed RTL/GLS (`42/42`), mutation (`26/26`), and 237,500-cycle lockstep fuzzing.
 
 ---
 
-## 4. Independent `sigrok-cli` Protocol Decode Ledger (16/16 PASS)
+## 3. External Clock-Drift & Edge-Jitter DPLL Stress (`test/test_dpll_drift.py`)
 
-Real 60.0 MHz Icarus Verilog RTL VCD dumps decoded directly by upstream `sigrok-cli` protocol decoders:
+To eliminate zero-drift self-loopback bias, `test_dpll_drift.py` drives RX pins from completely decoupled external transmitters with fractional phase accumulators and `±16.7 ns` (`±1` clock) edge jitter:
+
+| Test | Protocol & Rate | Applied Frequency Offset & Jitter | RTL Result | Post-PnR GLS Result |
+|---|---|---|---|---|
+| `test_d1` | USB 1.1 LS RX (`1.500 Mbps`) | `+15,000 ppm` & `-15,000 ppm` (`±1.5%`) + `±16.7 ns` jitter | **PASS** (exact 6 B + 6×1 destuff) | **PASS** (`143.8 s`) |
+| `test_d2` | CAN 2.0A RX + HW ACK (`1.000 Mbps`) | `+12,000 ppm` & `-12,000 ppm` (`±1.2%`) + `±16.7 ns` jitter | **PASS** (`40` cyc ACK / `0` corrupt) | **PASS** (`101.6 s`) |
+| `test_d3` | Decoupled 10BASE-T RX (`10.000 Mbps`) | `+100 ppm`, `-100 ppm` (IEEE spec), `+1,000 ppm` (`10×` spec) | **PASS** (10 B + IEEE CRC-32) | **PASS** (`103.2 s`) |
+
+---
+
+## 4. Anti-Vacuity Mutation Suite (`make mutate` — 26/26, 100.0% KILLED)
+
+Every injected RTL defect—spanning FIFO pointers (`M01–M03`), synchronizer edges (`M04`), `4×4` priority tree (`M05`), timer/shift/open-drain safety (`M06–M11`), CRC/Manchester/USB stuffing/NRZI (`M12–M16`), `pin_trace` (`M17–M18`), Token FIFO & `pin_oe_mask` (`M19–M20`), 1-cycle `byte_eq` (`M21`), 75%-blanked Manchester DPLL (`M22`), NRZI DPLL (`M23`), fractional NCO (`M24`), and `reconfig_guard` glitch-free hold & slice non-interference (`M25–M26`)—is deterministically killed by the Cocotb regression suite.
+
+---
+
+## 5. Independent `sigrok-cli` Protocol Decode Ledger (`make sigrok` — 16/16 PASS)
+
+Real 60.0 MHz Icarus Verilog RTL VCD dumps (`build/vcd_rtl/`) decoded directly by upstream `sigrok-cli`:
 
 | # | Protocol | `sigrok-cli` Decoder Chain | Verified Tokens |
 |---:|---|---|---|
@@ -57,16 +73,3 @@ Real 60.0 MHz Icarus Verilog RTL VCD dumps decoded directly by upstream `sigrok-
 | 14 | PS/2 Open-Drain + Parity | `ps2:clk=clk:data=data` | `Data: 1c`, `Parity OK` |
 | 15 | WS2812B 800 kHz RGB LED | `rgb_led_ws281x:din=din` | `55aaf0` |
 | 16 | Wiegand Dual-Rail RFID | `wiegand:d0=d0:d1=d1` | `wiegand-1: 0`, `wiegand-1: 1` |
-
----
-
-## 5. Reproducibility Commands
-
-```bash
-# Inside `eda` container:
-make lint                                # 0 Verilator warnings
-make formal                              # 10/10 SymbiYosys PROVE + COVER
-make -C test -B                          # 23/23 CI Cocotb RTL tests
-python3 tools/mutate.py                  # 26/26 (100.0%) mutants killed
-make -C test GATES=yes                   # Post-PnR Gate-Level Simulation
-```

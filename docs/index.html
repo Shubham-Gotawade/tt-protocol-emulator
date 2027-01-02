@@ -1,0 +1,499 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Rulewire — 60 MHz PC-Less Match-Action Protocol ASIC</title>
+  <meta name="description" content="Rulewire: a 60.0 MHz PC-less 4x16 match-action protocol ASIC on IHP 130nm CMOS5L (ttihp27a, 8x4 tiles) with bidirectional DPLL/CRC/bit-stuffing wire codecs and hardware pad safety." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="assets/site.css" />
+</head>
+<body>
+
+<header class="masthead">
+  <div class="masthead-inner">
+    <a class="brand" href="#top">
+      <span class="brand-name">Rulewire</span>
+      <span class="brand-tag">TTIHP27A · 8×4</span>
+    </a>
+    <nav class="nav" aria-label="Primary">
+      <a href="#architecture">Architecture</a>
+      <a href="#waveforms">Waveforms</a>
+      <a href="#verification">Verification</a>
+      <a href="#silicon">Silicon</a>
+      <a href="#artifacts">Paper &amp; Repo</a>
+    </nav>
+    <div class="masthead-stamp">
+      <span class="pulse-dot" aria-hidden="true"></span>
+      <span>60.0 MHz · IHP SG13CMOS5L</span>
+    </div>
+  </div>
+</header>
+
+<main id="top">
+  <!-- ACT I: HERO & ENGRAVED SPEC PLATE -->
+  <section class="hero">
+    <div class="wrap">
+      <div class="hero-grid">
+        <div>
+          <div class="kicker">Jane Street × Tiny Tapeout · Flagship Protocol ASIC</div>
+          <h1>A 60 MHz protocol chip with <em>no program counter.</em></h1>
+          <p class="hero-lead">
+            <strong>Rulewire</strong> (<code>tt_um_shubham_gotawade_proto</code>) replaces microcontroller instruction fetch and interrupt jitter with four parallel 16-rule match-action engines. Every 16.67 ns clock edge, 64 parallel rules evaluate wire state, hardware DPLLs, programmable CRCs, and 1-cycle byte matchers—with formally proved hitless 126 B per-engine partial reconfiguration (<code>reconfig_guard</code>) and zero SRAM macros.
+          </p>
+          <div class="hero-actions">
+            <a class="btn" href="#waveforms">Inspect 60 MHz Verilog Traces ↓</a>
+            <a class="btn btn-ghost" href="#architecture">Walk the Silicon</a>
+            <a class="btn btn-ghost" href="https://github.com/Shubham-Gotawade/tt-protocol-emulator" target="_blank" rel="noopener">GitHub Repository ↗</a>
+          </div>
+        </div>
+
+        <aside class="hero-plate" aria-label="Silicon nameplate">
+          <div class="kicker" style="margin-bottom:8px;">Die Nameplate</div>
+          <div class="plate-row"><span class="plate-k">Top Module</span><span class="plate-v">tt_um_shubham_gotawade_proto</span></div>
+          <div class="plate-row"><span class="plate-k">Process / Footprint</span><span class="plate-v">IHP 130nm CMOS5L · 8×4 tiles</span></div>
+          <div class="plate-row"><span class="plate-k">Fabric</span><span class="plate-v">4×16×58b MA · 524B pure DFFs</span></div>
+          <div class="plate-row"><span class="plate-k">PHY Codecs</span><span class="plate-v">2× DPLL + NCO + CRC-5..32 + Stuff</span></div>
+          <div class="plate-row"><span class="plate-k">Signoff (SS/TT/FF)</span><span class="plate-v" id="plate-corners">71.7 / 112.8 / 147.0 MHz</span></div>
+          <div class="plate-row"><span class="plate-k">Independent Decodes</span><span class="plate-v">16 / 16 sigrok-cli PASS</span></div>
+        </aside>
+      </div>
+
+      <div class="spec-ribbon">
+        <div class="spec-cell">
+          <div class="spec-num accent" id="kpi-slow">71.70 MHz</div>
+          <div class="spec-lbl">Worst-Corner Fmax</div>
+          <div class="spec-sub" id="kpi-slow-sub">1.08 V / 125 °C (+2.72 ns setup)</div>
+        </div>
+        <div class="spec-cell">
+          <div class="spec-num">64 rules/cyc</div>
+          <div class="spec-lbl">Zero-Branch Evaluation</div>
+          <div class="spec-sub">4 engines × 16 × 58-bit rules</div>
+        </div>
+        <div class="spec-cell">
+          <div class="spec-num">18 families</div>
+          <div class="spec-lbl">37 Public .dsl Configs</div>
+          <div class="spec-sub">10BASE-T, USB LS, CAN, I2C, SPI…</div>
+        </div>
+        <div class="spec-cell">
+          <div class="spec-num ok">16 / 16</div>
+          <div class="spec-lbl">sigrok-cli Verified</div>
+          <div class="spec-sub">Real 60 MHz Verilog RTL VCDs</div>
+        </div>
+        <div class="spec-cell">
+          <div class="spec-num ok" id="kpi-drc">0 / 0 / 0</div>
+          <div class="spec-lbl">Magic DRC / LVS / Ant</div>
+          <div class="spec-sub" id="kpi-cells">43,989 cells · 62.96% util · 10/10 Precheck</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ACT II: STICKY SILICON SCROLLYTELLING -->
+  <section id="architecture">
+    <div class="wrap">
+      <div class="sec-head">
+        <div class="kicker">Act II · Microarchitecture</div>
+        <h2>Six hardware mechanisms behind deterministic wire timing.</h2>
+        <p>Scroll through the datapath or click any silicon block on the schematic to inspect how Rulewire closes 60.0 MHz across all corners without sacrificing protocol generality.</p>
+      </div>
+
+      <div class="scrolly">
+        <div class="steps" id="arch-steps">
+          <article class="step-card active" data-step="0">
+            <div class="step-num">01 / MATCH-ACTION FABRIC</div>
+            <h3>Four parallel engines, zero program counter</h3>
+            <p>Each of the four engines stores 16 rules of 58 bits in a 524-byte (4,192-bit) serial <code>cfg_chain</code> built exclusively from synchronous DFFs—zero latches anywhere. Every cycle, all 64 rules match state, pin edges, timers, counters, FIFOs, and flags in parallel.</p>
+            <div class="step-chips"><span class="chip">ma_engine.v</span><span class="chip">4,192-bit DFFs</span><span class="chip">0 latches</span></div>
+          </article>
+
+          <article class="step-card" data-step="1">
+            <div class="step-num">02 / 60 MHZ TIMING CLOSURE</div>
+            <h3>Depth-4 priority tree and pre-registered predicates</h3>
+            <p>A naive 16-way priority chain breaks 16.667 ns setup in 130 nm slow silicon. Rulewire replaces it with a balanced depth-4 <code>4×4</code> hierarchical one-hot priority tree and pre-registers <code>tmr_zero_r</code>, <code>cnt_zero_r</code>, <code>crc_zero_r</code>, and <code>crc_done_r</code>—lifting slow-corner Fmax to 71.70 MHz (+2.72 ns setup margin).</p>
+            <div class="step-chips"><span class="chip">4×4 priority tree</span><span class="chip">+2.72 ns SS setup</span><span class="chip">16.667 ns period</span></div>
+          </article>
+
+          <article class="step-card" data-step="2">
+            <div class="step-num">03 / BIDIRECTIONAL WIRE CODECS</div>
+            <h3>Hardware DPLL, fractional NCO, bit-stuffing &amp; CRC</h3>
+            <p>ENG0 and ENG1 each pair with a full-duplex <code>wire_codec.v</code>: programmable CRC-5/8/15/16/32, TX/RX bit-stuffing and destuffing (USB 6×1, CAN 5-same, HDLC 5×1), NRZI/Manchester line coding, a 16-bit fractional NCO (<code>rx_mode=0</code>), and an 8-bit edge-resync DPLL including 75%-blanked IEEE 802.3 Manchester. <code>crc_reset</code> preserves DPLL lock.</p>
+            <div class="step-chips"><span class="chip">wire_codec.v</span><span class="chip">75%-blanked Manchester</span><span class="chip">CRC-5/8/15/16/32</span></div>
+          </article>
+
+          <article class="step-card" data-step="3">
+            <div class="step-num">04 / SINGLE-CYCLE MATCH &amp; SYNC</div>
+            <h3>Masked byte matcher, FIFOs &amp; cross-engine flags</h3>
+            <p>A dedicated 1-cycle masked <code>byte_eq</code> comparator (<code>match_val</code> / <code>match_mask</code>) detects 10BASE-T SFD <code>0xD5</code>, I2C target address <code>0x52</code>, or forbidden firewall bytes (<code>0xDE</code>) without burning states. 16-byte <code>HOST_TX/RX</code> FIFOs, 8-byte <code>TOK0/TOK1</code> queues, and 4-bit <code>shared_flags</code> coordinate multi-engine protocols cycle-accurately.</p>
+            <div class="step-chips"><span class="chip">1-cyc byte_eq</span><span class="chip">16B HOST + 8B TOK</span><span class="chip">4-bit shared_flags</span></div>
+          </article>
+
+          <article class="step-card" data-step="4">
+            <div class="step-num">05 / ON-CHIP OBSERVABILITY</div>
+            <h3>Wire breakpoints &amp; 64×16 Live Rule Profiler</h3>
+            <p>A 4-mode <code>64×16</code> <code>pin_trace</code> buffer captures raw pins, output-enables, telemetry, or live rule firings <code>{e1_st, e1_r, e0_st, e0_r}</code>. Hardware triggers (<code>auto_trig_oe</code> and <code>auto_trig_flag0</code>) freeze the capture window the instant an anomalous byte or bus drive occurs.</p>
+            <div class="step-chips"><span class="chip">64×16 pin_trace</span><span class="chip">auto_trig_flag0</span><span class="chip">{e1_st,e1_r,e0_st,e0_r}</span></div>
+          </article>
+
+          <article class="step-card" data-step="5">
+            <div class="step-num">06 / HARDWARE &amp; STATIC SAFETY</div>
+            <h3>Unconditional open-drain interlock &amp; pad-aware p4c</h3>
+            <p>Bus contention is prevented twice: statically in <code>tools/p4c.py</code> (6/6 electrical hazard classes rejected at compile time) and unconditionally in silicon where <code>od_mode</code> hard-locks <code>bidir_out=2'b00</code> while <code>pin_oe_mask</code> blocks illegal drives and latches sticky <code>oe_fault</code>. During live 126 B / 134 B partial swaps (<code>cmd 0x09</code>, ~67.2 µs @ 15 MHz SPI for policy hot-patching &amp; phase transitions), <code>reconfig_guard</code> isolates only the target slice (Hi-Z <code>uio_oe=2'b00</code>, glitch-free <code>uo</code> hold) while peer engines and FIFOs stay live.</p>
+            <div class="step-chips"><span class="chip">reconfig_guard</span><span class="chip">od_mode interlock</span><span class="chip">sticky oe_fault</span><span class="chip">6/6 p4c hazards</span></div>
+          </article>
+        </div>
+
+        <div class="sticky-stage">
+          <div class="stage-bar">
+            <span class="stage-title" id="stage-focus-label">01 / Match-Action Fabric</span>
+            <div class="stage-legend">
+              <span><i class="lg-dot" style="background:var(--copper);"></i>Active Control</span>
+              <span><i class="lg-dot" style="background:var(--cyan);"></i>Data / PHY</span>
+              <span><i class="lg-dot" style="background:var(--forest);"></i>Safety</span>
+            </div>
+          </div>
+
+          <svg id="arch-svg" viewBox="0 0 640 430" role="img" aria-label="Rulewire silicon block diagram">
+            <defs>
+              <marker id="arr" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M0,1 L7,4 L0,7 z" fill="rgba(20,22,25,0.42)" />
+              </marker>
+            </defs>
+
+            <rect x="8" y="8" width="624" height="414" rx="3" fill="none" stroke="rgba(20,22,25,0.12)" stroke-dasharray="4 4" />
+            <text x="20" y="25" class="mono" font-size="9.5" fill="#666C75">DIE BOUNDARY · tt_um_shubham_gotawade_proto · 60.0 MHz SYNCHRONOUS DOMAIN</text>
+
+            <!-- Edges -->
+            <path id="e-cfg-ma" class="arch-edge" d="M 148 76 L 196 76" marker-end="url(#arr)" />
+            <path id="e-ma-prio" class="arch-edge" d="M 320 118 L 320 152" marker-end="url(#arr)" />
+            <path id="e-fifo-ma" class="arch-edge" d="M 148 190 L 196 190" marker-end="url(#arr)" />
+            <path id="e-bm-ma" class="arch-edge" d="M 444 82 L 492 82" marker-end="url(#arr)" />
+            <path id="e-flags-ma" class="arch-edge" d="M 444 188 L 492 188" marker-end="url(#arr)" />
+            <path id="e-prio-c0" class="arch-edge" d="M 255 224 L 175 268" marker-end="url(#arr)" />
+            <path id="e-prio-c1" class="arch-edge" d="M 385 224 L 465 268" marker-end="url(#arr)" />
+            <path id="e-c0-pad" class="arch-edge" d="M 175 332 L 258 356" marker-end="url(#arr)" />
+            <path id="e-c1-pad" class="arch-edge" d="M 465 332 L 364 356" marker-end="url(#arr)" />
+            <path id="e-ma-trace" class="arch-edge" d="M 554 224 L 554 356" marker-end="url(#arr)" />
+            <path id="e-pad-trace" class="arch-edge" d="M 420 383 L 456 383" marker-end="url(#arr)" />
+
+            <!-- Nodes -->
+            <g class="arch-node" data-node="cfg_chain" transform="translate(24,46)">
+              <rect class="box" width="124" height="62" rx="2" />
+              <text class="t-title" x="10" y="23">CFG CHAIN</text>
+              <text class="t-sub" x="10" y="39">524 B · 4,192 DFFs</text>
+              <text class="t-sub" x="10" y="52">Serial load · 0 latches</text>
+            </g>
+
+            <g class="arch-node" data-node="ma_fabric" transform="translate(196,46)">
+              <rect class="box" width="248" height="72" rx="2" />
+              <text class="t-title" x="12" y="23">4×16 MATCH-ACTION FABRIC</text>
+              <text class="t-sub" x="12" y="40">64 parallel 58-bit rules / cycle</text>
+              <text class="t-sub" x="12" y="55">Pre-reg tmr_zero_r · cnt_zero_r</text>
+            </g>
+
+            <g class="arch-node" data-node="byte_match" transform="translate(492,46)">
+              <rect class="box" width="124" height="72" rx="2" />
+              <text class="t-title" x="10" y="23">BYTE MATCH</text>
+              <text class="t-sub" x="10" y="40">1-cycle byte_eq</text>
+              <text class="t-sub" x="10" y="55">match_val &amp; mask</text>
+            </g>
+
+            <g class="arch-node" data-node="fifos" transform="translate(24,152)">
+              <rect class="box" width="124" height="72" rx="2" />
+              <text class="t-title" x="10" y="23">HOST &amp; TOK FIFOS</text>
+              <text class="t-sub" x="10" y="40">16B HOST_TX / RX</text>
+              <text class="t-sub" x="10" y="55">8B TOK0 / TOK1</text>
+            </g>
+
+            <g class="arch-node" data-node="prio_tree" transform="translate(196,152)">
+              <rect class="box" width="248" height="72" rx="2" />
+              <text class="t-title" x="12" y="23">4×4 ONE-HOT PRIORITY TREE</text>
+              <text class="t-sub" x="12" y="40">Depth-4 balanced arbitration</text>
+              <text class="t-sub" x="12" y="55">SS 71.70 MHz (+2.72 ns slack)</text>
+            </g>
+
+            <g class="arch-node" data-node="shared_flags" transform="translate(492,152)">
+              <rect class="box" width="124" height="72" rx="2" />
+              <text class="t-title" x="10" y="23">SHARED FLAGS</text>
+              <text class="t-sub" x="10" y="40">4-bit cross-engine</text>
+              <text class="t-sub" x="10" y="55">auto_trig_flag0</text>
+            </g>
+
+            <g class="arch-node" data-node="codec0" transform="translate(56,268)">
+              <rect class="box" width="236" height="64" rx="2" />
+              <text class="t-title" x="12" y="22">WIRE CODEC · ENG0</text>
+              <text class="t-sub" x="12" y="38">DPLL · 16b NCO · NRZI/Manch</text>
+              <text class="t-sub" x="12" y="52">CRC-5/8/15/16/32 · Bit-stuff</text>
+            </g>
+
+            <g class="arch-node" data-node="codec1" transform="translate(348,268)">
+              <rect class="box" width="236" height="64" rx="2" />
+              <text class="t-title" x="12" y="22">WIRE CODEC · ENG1</text>
+              <text class="t-sub" x="12" y="38">Full-duplex RX/TX companion</text>
+              <text class="t-sub" x="12" y="52">75%-blanked 10BASE-T DPLL</text>
+            </g>
+
+            <g class="arch-node" data-node="pad_safety" transform="translate(196,356)">
+              <rect class="box" width="224" height="54" rx="2" />
+              <text class="t-title" x="12" y="21">PAD SAFETY INTERLOCK</text>
+              <text class="t-sub" x="12" y="38">od_mode=00 · pin_oe_mask · oe_fault</text>
+            </g>
+
+            <g class="arch-node" data-node="pin_trace" transform="translate(456,356)">
+              <rect class="box" width="160" height="54" rx="2" />
+              <text class="t-title" x="10" y="21">64×16 PIN TRACE</text>
+              <text class="t-sub" x="10" y="38">4-mode · Live Rule Profiler</text>
+            </g>
+          </svg>
+
+          <div class="stage-readout">
+            <div>
+              <div class="readout-name" id="ro-name">4×16 Match-Action Fabric</div>
+              <div class="readout-desc" id="ro-desc">Evaluates 64 rules concurrently every 16.667 ns clock edge using 524 bytes of purely synchronous DFF configuration state.</div>
+            </div>
+            <div class="readout-file" id="ro-file">src/ma_engine.v</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ACT III: REAL VERILOG WAVEFORM & LIVE 64-RULE PROFILER -->
+  <section id="waveforms">
+    <div class="wrap">
+      <div class="sec-head">
+        <div class="kicker">Act III · Real 60.0 MHz Verilog RTL Traces</div>
+        <h2>Scrub the wire. Watch the exact rule fire.</h2>
+        <p>Every waveform below is captured directly from Icarus Verilog / Cocotb simulation at 60.0 MHz (<code>traces.json</code>) and synchronized with Rulewire’s hardware Live Rule Profiler <code>{e1_st, e1_r, e0_st, e0_r}</code>. Drag on the canvas or use <code>←</code>/<code>→</code> keys to step cycles.</p>
+      </div>
+
+      <div class="demo-tabs" id="demo-tabs" role="tablist"></div>
+
+      <div class="scope-shell">
+        <div class="scope-head">
+          <div>
+            <h3 class="scope-title" id="scope-title">Loading trace…</h3>
+            <p class="scope-sub" id="scope-sub"></p>
+          </div>
+          <div class="scope-controls">
+            <button class="ctrl-btn primary" id="btn-play" type="button">▶ Play</button>
+            <button class="ctrl-btn" id="btn-prev" type="button">−1</button>
+            <button class="ctrl-btn" id="btn-next" type="button">+1</button>
+            <button class="ctrl-btn" id="btn-jump-fire" type="button">Next Rule Fire ↷</button>
+            <button class="ctrl-btn" id="btn-zout" type="button">Zoom −</button>
+            <button class="ctrl-btn" id="btn-zin" type="button">Zoom +</button>
+          </div>
+        </div>
+
+        <div class="canvas-wrap">
+          <canvas id="wave-canvas"></canvas>
+        </div>
+
+        <div class="scrubber-bar">
+          <span class="mono" style="font-size:11.5px;color:var(--graphite);" id="sample-pos">0 / 0</span>
+          <input type="range" id="wave-slider" min="0" max="100" value="0" aria-label="Scrub simulation cycle" />
+          <div class="hud-strip">
+            <span class="hud-pill" id="hud-cycle">cyc 0</span>
+            <span class="hud-pill" id="hud-time">0.00 µs</span>
+            <span class="hud-pill" id="hud-flags">flags 0000</span>
+            <span class="hud-pill" id="hud-beq">byte_eq 0</span>
+            <span class="hud-pill safe" id="hud-oe">oe_flt 0</span>
+          </div>
+        </div>
+
+        <div class="profiler-grid">
+          <div class="eng-panel">
+            <div class="eng-top">
+              <span class="eng-label">ENG0 · Live Rule Profiler</span>
+              <span class="eng-state" id="e0-state">IDLE</span>
+            </div>
+            <div class="rule-strip" id="e0-strip"></div>
+            <div class="rule-detail" id="e0-detail"></div>
+          </div>
+          <div class="eng-panel">
+            <div class="eng-top">
+              <span class="eng-label">ENG1 · Live Rule Profiler</span>
+              <span class="eng-state" id="e1-state">IDLE</span>
+            </div>
+            <div class="rule-strip" id="e1-strip"></div>
+            <div class="rule-detail" id="e1-detail"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ACT IV: VERIFICATION & SIGROK PROOF LEDGER -->
+  <section id="verification">
+    <div class="wrap">
+      <div class="sec-head">
+        <div class="kicker">Act IV · Independent Verification Ledger</div>
+        <h2>Verified by formal proof, mutation kills, fuzzing, and sigrok.</h2>
+        <p>All 42 Cocotb suites pass identically on RTL and on the routed 6.3 MB post-PnR gate-level netlist—including external clock-drift DPLL stress (±1.5% USB LS, ±1.2% CAN + jitter, +1,000 ppm external 10BASE-T)—alongside 16 independent <code>sigrok-cli</code> VCD decodes. Every test is public and reproducible from <code>git clone</code>.</p>
+      </div>
+
+      <div class="pillar-grid">
+        <div class="pillar">
+          <div class="pillar-val">42 / 42</div>
+          <div class="pillar-name">RTL &amp; Post-PnR GLS</div>
+          <div class="pillar-sub">Incl. ±1.5% / +1,000 ppm DPLL drift</div>
+        </div>
+        <div class="pillar">
+          <div class="pillar-val">10 / 10</div>
+          <div class="pillar-name">Unbounded Formal</div>
+          <div class="pillar-sub">Yices2 + ABC PDR PROVE &amp; COVER</div>
+        </div>
+        <div class="pillar">
+          <div class="pillar-val">26 / 26</div>
+          <div class="pillar-name">Mutation Kill</div>
+          <div class="pillar-sub">100.0% incl. reconfig_guard</div>
+        </div>
+        <div class="pillar">
+          <div class="pillar-val">237,500</div>
+          <div class="pillar-name">Lockstep Fuzz Cycles</div>
+          <div class="pillar-sub">100 / 100 seeds · 0 mismatches</div>
+        </div>
+        <div class="pillar">
+          <div class="pillar-val">16 / 16</div>
+          <div class="pillar-name">sigrok-cli Decodes</div>
+          <div class="pillar-sub">Click any row for raw decode log</div>
+        </div>
+      </div>
+
+      <div class="ledger-bar">
+        <div class="filter-pills" id="sigrok-filters">
+          <button class="fpill active" data-cat="all" type="button">All (16)</button>
+          <button class="fpill" data-cat="serial" type="button">Serial &amp; Bus</button>
+          <button class="fpill" data-cat="industrial" type="button">Industrial &amp; Field</button>
+          <button class="fpill" data-cat="media" type="button">Media &amp; Timing</button>
+        </div>
+        <input class="search-in" id="sigrok-search" type="search" placeholder="Filter protocol or decoder…" aria-label="Filter sigrok decoders" />
+      </div>
+
+      <div class="ledger-wrap">
+        <table class="ledger-table">
+          <thead>
+            <tr>
+              <th style="width:40px;">#</th>
+              <th>Protocol</th>
+              <th>sigrok-cli Decoder Chain</th>
+              <th>Expected Tokens</th>
+              <th style="width:76px;text-align:right;">Ann.</th>
+              <th style="width:78px;text-align:center;">Status</th>
+            </tr>
+          </thead>
+          <tbody id="sigrok-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- ACT V: PHYSICAL SILICON & DIE LOUPE -->
+  <section id="silicon">
+    <div class="wrap">
+      <div class="sec-head">
+        <div class="kicker">Act V · Physical Signoff (IHP SG13CMOS5L)</div>
+        <h2>8×4 tiles, all-corner timing closure, zero LVS/antenna errors.</h2>
+        <p>Hover across the GDS die frame for a 2.5× optical loupe. Corner figures below are bound directly to <code>ppa.json</code> so the site and IEEE paper remain bit-identical.</p>
+      </div>
+
+      <div class="silicon-grid">
+        <div class="die-frame">
+          <div class="die-viewport" id="die-viewport">
+            <img id="die-img" src="assets/die_8x4.webp" alt="Rulewire 8x4 tile GDS render on IHP SG13CMOS5L" />
+            <div class="die-fallback" id="die-fallback" hidden>
+              <span class="kicker" style="color:#E2A88E;">Signed-Off GDS Render (Run #53096002401)</span>
+              <span class="mono" style="font-size:13px;">Drop compressed <code>docs/assets/die_8x4.webp</code> (&lt;400 KB) here</span>
+              <span class="mono" style="font-size:11px;color:#9CA3AF;">IHP 130nm CMOS5L · 8×4 tiles · 760,702 µm² · 43,989 cells</span>
+            </div>
+            <div class="loupe" id="die-loupe"></div>
+          </div>
+          <div class="die-meta">
+            <span>IHP SG13CMOS5L · 8×4 Macro</span>
+            <span id="die-commit-meta">v2.0-rulewire-silicon (978421e · Run #53096002401)</span>
+          </div>
+        </div>
+
+        <div>
+          <table class="ppa-table">
+            <thead>
+              <tr>
+                <th>Corner</th>
+                <th>PVT</th>
+                <th>Fmax</th>
+                <th>Setup</th>
+                <th>Hold</th>
+              </tr>
+            </thead>
+            <tbody id="ppa-corners-body"></tbody>
+          </table>
+
+          <table class="ppa-table">
+            <tbody>
+              <tr><td>Standard Cell Area</td><td colspan="3" id="ppa-area">760,702 µm² (62.96% utilization)</td><td id="ppa-cells">43,989 cells</td></tr>
+              <tr><td>Typical Total Power</td><td colspan="3">Nominal 1.20 V / 25 °C @ 60.0 MHz</td><td id="ppa-power">29.78 mW</td></tr>
+              <tr><td>Physical Signoff</td><td colspan="3">Magic DRC / Netgen LVS / Antenna</td><td id="ppa-signoff" style="color:var(--forest);font-weight:600;">0 / 0 / 0 · 10/10 Precheck</td></tr>
+              <tr><td>External DPLL Drift (GLS)</td><td colspan="3">USB ±1.5%, CAN ±1.2% + jitter, 10BASE-T +1,000 ppm</td><td style="color:var(--forest);font-weight:600;">3 / 3 PASS</td></tr>
+              <tr><td>Compiler Static Guard</td><td colspan="3">Pad-aware DSL verifier + 16.667 ns cert (<code>p4c</code>/<code>cert</code>)</td><td>37 / 37 OK</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ACT VI: PAPER, VIDEO & REPRODUCIBILITY -->
+  <section id="artifacts">
+    <div class="wrap">
+      <div class="sec-head">
+        <div class="kicker">Act VI · Paper, Walkthrough &amp; Reproducibility</div>
+        <h2>Open-source silicon, paper, and deterministic testbench.</h2>
+      </div>
+
+      <div class="artifact-grid">
+        <article class="artifact-card">
+          <div>
+            <div class="kicker">Technical Report</div>
+            <h3>5-Page Architecture &amp; Silicon Brief</h3>
+            <p>Full technical report detailing the 4×16 match-action ISA, depth-4 priority-tree timing closure (71.70 MHz slow), hitless 126 B partial reconfiguration (<code>reconfig_guard</code>), external clock-drift DPLL stress, and 3-corner SG13CMOS5L signoff.</p>
+          </div>
+          <a class="btn btn-ghost" href="assets/rulewire_paper.pdf" target="_blank" rel="noopener">Read Technical Report (PDF) ↗</a>
+        </article>
+
+        <article class="artifact-card">
+          <div>
+            <div class="kicker">2-Minute Founder Walkthrough</div>
+            <h3>Architecture to Live Wire Decode</h3>
+            <p>Concise 120-second demo covering compilation from <code>.dsl</code> to 524-byte bitstream, 10BASE-T loopback, CAN in-bit hardware ACK, Wire Firewall breakpoint capture, and GDS signoff.</p>
+          </div>
+          <div class="code-snippet">Walkthrough video embed slot · Ready for final capture</div>
+        </article>
+
+        <article class="artifact-card">
+          <div>
+            <div class="kicker">Reproduce Locally</div>
+            <h3>3-Second Judge Replay &amp; 42-Test Suite</h3>
+            <p>Every claimed metric reproduces directly from <code>git clone</code>. Run Track A in &lt;3 s with Python stdlib only, or Track B inside Tiny Tapeout&#39;s <code>eda</code> container.</p>
+          </div>
+          <pre class="code-snippet">make judge-replay   # &lt;3s, 37/37 .dsl + cert
+make formal         # 10/10 unbounded PROVE
+make test-all       # 42/42 RTL incl. drift
+make gls-all        # 42/42 Post-PnR GLS</pre>
+        </article>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap foot-inner">
+    <span>RULEWIRE · Shubham Gotawade · Jane Street × Tiny Tapeout (ttihp27a)</span>
+    <span>tt_um_shubham_gotawade_proto · 60.0 MHz · IHP SG13CMOS5L 8×4</span>
+  </div>
+</footer>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

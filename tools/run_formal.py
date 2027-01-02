@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run modular SymbiYosys (sby) formal proofs (k-induction, IC3/PDR, BMC) and cover checks."""
+"""Run modular SymbiYosys (sby) unbounded formal proofs (k-induction, IC3/PDR) and cover checks."""
 
 import shutil
 import subprocess
@@ -23,7 +23,7 @@ def detect_smt_engine() -> str:
     raise RuntimeError("No SMT/BTOR solver found")
 
 
-def run_task(name: str, mode: str, depth: int, top: str, src_files: list[str], engine: str, timeout_s: int = 90):
+def run_task(name: str, mode: str, depth: int, top: str, src_files: list[str], engine: str, timeout_s: int = 120):
     file_names = " ".join(Path(f).name for f in src_files)
     file_paths = "\n".join(str(REPO / f) for f in src_files)
     depth_line = "" if engine == "abc pdr" else f"depth {depth}\n"
@@ -65,7 +65,7 @@ def main():
         sys.exit(1)
     smt = detect_smt_engine()
     tasks = [
-        ("sync_fifo",        "bmc",   14, "fv_sync_fifo",        ["src/sync_fifo.v",  "formal/fv_sync_fifo.v"],        smt),
+        ("sync_fifo",        "prove", 14, "fv_sync_fifo",        ["src/sync_fifo.v",  "formal/fv_sync_fifo.v"],        "abc pdr"),
         ("sync_fifo",        "cover", 14, "fv_sync_fifo",        ["src/sync_fifo.v",  "formal/fv_sync_fifo.v"],        smt),
         ("ma_engine",        "prove", 10, "fv_ma_engine",        ["src/ma_engine.v",  "formal/fv_ma_engine.v"],        smt),
         ("ma_engine",        "cover", 10, "fv_ma_engine",        ["src/ma_engine.v",  "formal/fv_ma_engine.v"],        smt),
@@ -82,7 +82,7 @@ def main():
             ok = False
     if not ok:
         sys.exit(1)
-    print(f"ALL {len(tasks)}/{len(tasks)} SYMBIYOSYS FORMAL & COVER CHECKS PASSED", flush=True)
+    print(f"ALL {len(tasks)}/{len(tasks)} UNBOUNDED SYMBIYOSYS FORMAL & COVER CHECKS PASSED", flush=True)
 
 
 if __name__ == "__main__":

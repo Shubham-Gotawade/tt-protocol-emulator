@@ -1,104 +1,119 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 420" width="1120" height="420">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 560" width="1120" height="560" role="img" aria-label="Rulewire Frozen Silicon Signoff PPA and Verification Ledger">
   <defs>
     <style>
-      .bg { fill: #0d1117; }
-      .card { fill: #131a24; stroke: #283344; stroke-width: 1.3; rx: 8; }
-      .title { fill: #f1f5f9; font: 700 17px system-ui, -apple-system, Segoe UI, sans-serif; }
-      .sub { fill: #94a3b8; font: 500 11.5px ui-monospace, Menlo, Consolas, monospace; }
-      .hd { fill: #e2e8f0; font: 700 13px system-ui, -apple-system, Segoe UI, sans-serif; }
-      .lbl { fill: #cbd5e1; font: 500 11px ui-monospace, Menlo, Consolas, monospace; }
-      .muted { fill: #8b9bb4; font: 500 10.5px ui-monospace, Menlo, Consolas, monospace; }
-      .num { fill: #f8fafc; font: 700 13px ui-monospace, Menlo, Consolas, monospace; }
-      .ok { fill: #22c55e; font: 700 11px ui-monospace, Menlo, Consolas, monospace; }
+      .bg { fill: #F5F2EB; }
+      .card { fill: #FAF8F3; stroke: #2B3038; stroke-width: 1.4; }
+      .card-forest { fill: #F3F9F6; stroke: #246147; stroke-width: 1.8; }
+      .card-copper { fill: #FDF7F4; stroke: #B84A24; stroke-width: 1.8; }
+      .pill { fill: #EBE6DC; stroke: #C8C1B4; stroke-width: 1; }
+      .title { font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 19px; font-weight: 700; fill: #141619; }
+      .sub { font-family: "IBM Plex Sans", -apple-system, sans-serif; font-size: 12.5px; fill: #4A505A; }
+      .h { font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 13px; font-weight: 700; fill: #141619; }
+      .h-forest { font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 13px; font-weight: 700; fill: #246147; }
+      .b { font-family: "IBM Plex Sans", -apple-system, sans-serif; font-size: 11.5px; fill: #3B4048; }
+      .m { font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 11px; fill: #3B4048; }
+      .big { font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 22px; font-weight: 700; fill: #141619; }
+      .bar-bg { fill: #E6E1D6; }
+      .bar-slow { fill: #B84A24; }
+      .bar-typ { fill: #175A76; }
+      .bar-fast { fill: #246147; }
+      .refline { stroke: #141619; stroke-width: 1.4; stroke-dasharray: 4 3; }
     </style>
   </defs>
 
-  <rect class="bg" x="0" y="0" width="1120" height="420" rx="12"/>
-  <text class="title" x="28" y="34">Defense-in-Depth Verification &amp; IHP 130nm CMOS5L Silicon PPA Signoff</text>
-  <text class="sub" x="28" y="53">Every metric below is reproduced directly from make verify_all, make gls, and LibreLane Run #7 (v1.0-rtl-freeze) stats/metrics.csv</text>
+  <rect class="bg" x="0" y="0" width="1120" height="560" rx="6"/>
 
-  <!-- LEFT CARD: 5-LAYER VERIFICATION STACK -->
-  <rect class="card" x="28" y="72" width="520" height="324"/>
-  <text class="hd" x="48" y="100">5-Layer Silicon Verification Stack</text>
+  <!-- Header -->
+  <text class="title" x="28" y="38">Rulewire — Frozen Silicon Signoff PPA &amp; Public Verification Ledger</text>
+  <text class="sub" x="28" y="58">Tag v2.0-rulewire-silicon (commit 978421e · GDS Run #53096002401) · IHP 130nm CMOS5L (8×4 Tiles, 1.208 mm²)</text>
 
-  <!-- Layer 1 -->
-  <rect x="48" y="116" width="480" height="44" rx="6" fill="#0f2419" stroke="#22c55e" stroke-width="1.2"/>
-  <text class="lbl" x="62" y="135" fill="#86efac">L5 · Post-PnR Gate-Level Sim (ihp-sg13cmos5l)</text>
-  <text class="muted" x="62" y="151">34,942 routed cells · 0 DRC / 0 LVS / 0 Antenna</text>
-  <text class="ok" x="425" y="143">13/13 PASS</text>
+  <rect class="pill" x="802" y="18" width="142" height="26" rx="3"/>
+  <text class="m" x="814" y="35" fill="#246147" font-weight="700">10/10 PRECHECK</text>
+  <rect class="pill" x="954" y="18" width="138" height="26" rx="3"/>
+  <text class="m" x="968" y="35" fill="#B84A24" font-weight="700">42/42 GLS PASS</text>
 
-  <!-- Layer 2 -->
-  <rect x="48" y="170" width="480" height="44" rx="6" fill="#171933" stroke="#818cf8" stroke-width="1.2"/>
-  <text class="lbl" x="62" y="189" fill="#a5b4fc">L4 · Mutation Testing (tools/mutate.py)</text>
-  <text class="muted" x="62" y="205">20 planted bugs across all 5 RTL modules</text>
-  <text class="ok" x="410" y="197">20/20 (100%)</text>
+  <!-- KPI Row -->
+  <rect class="card-forest" x="28" y="80" width="252" height="86" rx="3"/>
+  <text class="m" x="44" y="102" fill="#246147">SLOW-CORNER FMAX (1.08V, 125°C)</text>
+  <text class="big" x="44" y="132">71.70 MHz</text>
+  <text class="b" x="44" y="153">Setup +2.72 ns · Hold +0.597 ns</text>
 
-  <!-- Layer 3 -->
-  <rect x="48" y="224" width="480" height="44" rx="6" fill="#0f1d2e" stroke="#38bdf8" stroke-width="1.2"/>
-  <text class="lbl" x="62" y="243" fill="#7dd3fc">L3 · SymbiYosys Formal Proofs &amp; Covers</text>
-  <text class="muted" x="62" y="259">Unbounded k-induction + IC3/PDR + BMC + 4/4 covers</text>
-  <text class="ok" x="432" y="251">8/8 PASS</text>
+  <rect class="card" x="298" y="80" width="252" height="86" rx="3"/>
+  <text class="m" x="314" y="102">STANDARD CELLS &amp; UTILIZATION</text>
+  <text class="big" x="314" y="132">43,989 · 62.96%</text>
+  <text class="b" x="314" y="153">760,702 µm² · 99 diodes · 0 SRAM</text>
 
-  <!-- Layer 4 -->
-  <rect x="48" y="278" width="480" height="44" rx="6" fill="#0f2424" stroke="#2dd4bf" stroke-width="1.2"/>
-  <text class="lbl" x="62" y="297" fill="#5eead4">L2 · Cocotb RTL + Verilator -Wall Lint</text>
-  <text class="muted" x="62" y="313">0 lint warnings · 13 end-to-end protocol suites</text>
-  <text class="ok" x="425" y="305">13/13 · 0W</text>
+  <rect class="card" x="568" y="80" width="252" height="86" rx="3"/>
+  <text class="m" x="584" y="102">POWER &amp; PHYSICAL SIGNOFF</text>
+  <text class="big" x="584" y="132">29.78 mW · 0/0/0</text>
+  <text class="b" x="584" y="153">0 Magic DRC · 0 LVS · 0 Ant · 0 KLayout</text>
 
-  <!-- Layer 5 -->
-  <rect x="48" y="332" width="480" height="44" rx="6" fill="#241b0e" stroke="#f59e0b" stroke-width="1.2"/>
-  <text class="lbl" x="62" y="351" fill="#fcd34d">L1 · Static Safety Verifier + Golden Fuzz</text>
-  <text class="muted" x="62" y="367">14 .dsl bitstreams · 6/6 hazards blocked · 128-frame fuzz</text>
-  <text class="ok" x="432" y="359">ALL PASS</text>
+  <rect class="card-copper" x="838" y="80" width="254" height="86" rx="3"/>
+  <text class="m" x="854" y="102" fill="#B84A24">LIVE PARTIAL RECONFIG</text>
+  <text class="big" x="854" y="132">126 B / 134 B</text>
+  <text class="b" x="854" y="153">cmd 0x09 · 67.2 µs @ 15 MHz · 0 glitches</text>
 
-  <!-- RIGHT CARD: SILICON PPA & MULTI-CORNER FMAX -->
-  <rect class="card" x="568" y="72" width="524" height="324"/>
-  <text class="hd" x="588" y="100">IHP 130nm CMOS5L PPA — v0.5 vs. v1.0 Quad (8&#xD7;4 Tiles)</text>
+  <!-- Left Panel: Multi-Corner Timing Signoff Chart -->
+  <rect class="card" x="28" y="186" width="522" height="348" rx="3"/>
+  <text class="h" x="46" y="212">MULTI-CORNER TIMING SIGNOFF (TARGET: 60.0 MHz / 16.667 ns)</text>
+  <text class="b" x="46" y="232">Achieved post-PnR Fmax across all PVT corners (scale: 0–160 MHz)</text>
 
-  <!-- Utilization Bars -->
-  <text class="muted" x="588" y="128">STDCELL UTILIZATION (1.208 mm&#xB2; CORE AREA)</text>
-  <text class="lbl" x="588" y="149">v0.5 Baseline (10,921 cells)</text>
-  <rect x="780" y="137" width="240" height="16" rx="4" fill="#1e293b"/>
-  <rect x="780" y="137" width="44" height="16" rx="4" fill="#64748b"/>
-  <text class="num" x="1030" y="149">18.5%</text>
+  <line class="refline" x1="301" y1="248" x2="301" y2="416"/>
+  <text class="m" x="266" y="432" font-weight="700">60.0 MHz Target</text>
 
-  <text class="lbl" x="588" y="175">v1.0 Quad (34,942 cells)</text>
-  <rect x="780" y="163" width="240" height="16" rx="4" fill="#1e293b"/>
-  <rect x="780" y="163" width="131" height="16" rx="4" fill="#38bdf8"/>
-  <text class="num" x="1030" y="175" fill="#7dd3fc">54.7%</text>
+  <text class="h" x="46" y="280">Slow (SS)</text>
+  <text class="m" x="46" y="296">1.08V, 125°C</text>
+  <rect class="bar-bg" x="170" y="264" width="350" height="32" rx="2"/>
+  <rect class="bar-slow" x="170" y="264" width="157" height="32" rx="2"/>
+  <text class="m" x="335" y="284" fill="#141619" font-weight="700">71.70 MHz (+2.72 ns)</text>
 
-  <!-- Multi-Corner Fmax Bars (scale: 150 MHz = 240px -> 1.6px/MHz) -->
-  <text class="muted" x="588" y="212">v1.0 QUAD MULTI-CORNER TIMING (RUN #7 · 60 MHz NOMINAL)</text>
+  <text class="h" x="46" y="336">Typical (TT)</text>
+  <text class="m" x="46" y="352">1.20V, 25°C</text>
+  <rect class="bar-bg" x="170" y="320" width="350" height="32" rx="2"/>
+  <rect class="bar-typ" x="170" y="320" width="247" height="32" rx="2"/>
+  <text class="m" x="424" y="340" fill="#141619" font-weight="700">112.79 MHz</text>
 
-  <!-- 60 MHz dashed reference line at x = 780 + 96 = 876 -->
-  <line x1="876" y1="220" x2="876" y2="306" stroke="#f43f5e" stroke-width="1.2" stroke-dasharray="3 3"/>
-  <text class="muted" x="862" y="319" fill="#fda4af">60M</text>
+  <text class="h" x="46" y="392">Fast (FF)</text>
+  <text class="m" x="46" y="408">1.32V, -40°C</text>
+  <rect class="bar-bg" x="170" y="376" width="350" height="32" rx="2"/>
+  <rect class="bar-fast" x="170" y="376" width="321" height="32" rx="2"/>
+  <text class="m" x="415" y="396" fill="#FAF8F3" font-weight="700">146.96 MHz</text>
 
-  <text class="lbl" x="588" y="238">Fast (1.32V, -40&#xB0;C)</text>
-  <rect x="780" y="226" width="240" height="16" rx="4" fill="#1e293b"/>
-  <rect x="780" y="226" width="222" height="16" rx="4" fill="#22c55e"/>
-  <text class="num" x="1028" y="238">138.9</text>
+  <rect class="pill" x="46" y="448" width="486" height="68" rx="2"/>
+  <text class="m" x="58" y="468" font-weight="700">Post-PnR Setup / Hold Slack Summary (LibreLane Run #53096002401):</text>
+  <text class="m" x="58" y="486">• SS: +2.72 ns setup / +0.597 ns hold  |  TT: +7.80 ns setup / +0.281 ns hold</text>
+  <text class="m" x="58" y="504">• FF: +9.86 ns setup / +0.105 ns hold  |  100% pure synchronous DFF (0 latches)</text>
 
-  <text class="lbl" x="588" y="264">Typical (1.20V, 25&#xB0;C)</text>
-  <rect x="780" y="252" width="240" height="16" rx="4" fill="#1e293b"/>
-  <rect x="780" y="252" width="147" height="16" rx="4" fill="#2dd4bf"/>
-  <text class="num" x="1030" y="264">91.7</text>
+  <!-- Right Panel: Public Verification Ledger -->
+  <rect class="card" x="568" y="186" width="524" height="348" rx="3"/>
+  <text class="h-forest" x="586" y="212">PUBLIC REPRODUCIBLE VERIFICATION LEDGER</text>
+  <text class="b" x="586" y="232">Every test runs from git clone (RTL + 6.3 MB routed ihp-sg13cmos5l netlist)</text>
 
-  <text class="lbl" x="588" y="290">Slow (1.08V, 125&#xB0;C)</text>
-  <rect x="780" y="278" width="240" height="16" rx="4" fill="#1e293b"/>
-  <rect x="780" y="278" width="93" height="16" rx="4" fill="#f59e0b"/>
-  <text class="num" x="1030" y="290">57.9</text>
+  <rect class="pill" x="586" y="248" width="488" height="34" rx="2"/>
+  <text class="h" x="598" y="269">1. Static Compiler &amp; Cert</text>
+  <text class="m" x="810" y="269" fill="#246147" font-weight="700">37/37 .dsl · 6/6 hazards · 16.67 ns</text>
 
-  <!-- Bottom Signoff Summary Pills -->
-  <rect x="588" y="332" width="152" height="46" rx="6" fill="#0f2419" stroke="#22c55e" stroke-width="1"/>
-  <text class="muted" x="602" y="350">DRC / LVS / ANT</text>
-  <text class="num" x="602" y="369" fill="#86efac">0 / 0 / 0</text>
+  <rect class="pill" x="586" y="288" width="488" height="34" rx="2"/>
+  <text class="h" x="598" y="309">2. Verilator -Wall Lint</text>
+  <text class="m" x="810" y="309" fill="#246147" font-weight="700">0 warnings (5 RTL files)</text>
 
-  <rect x="752" y="332" width="152" height="46" rx="6" fill="#0f1d2e" stroke="#38bdf8" stroke-width="1"/>
-  <text class="muted" x="766" y="350">TOTAL POWER</text>
-  <text class="num" x="766" y="369" fill="#7dd3fc">23.58 mW</text>
+  <rect class="pill" x="586" y="328" width="488" height="34" rx="2"/>
+  <text class="h" x="598" y="349">3. Unbounded Formal (sby)</text>
+  <text class="m" x="810" y="349" fill="#246147" font-weight="700">10/10 PASS (Yices2 + ABC PDR)</text>
 
-  <rect x="916" y="332" width="156" height="46" rx="6" fill="#171933" stroke="#818cf8" stroke-width="1"/>
-  <text class="muted" x="930" y="350">FAST HOLD SLACK</text>
-  <text class="num" x="930" y="369" fill="#a5b4fc">+0.098 ns</text>
+  <rect class="pill" x="586" y="368" width="488" height="34" rx="2"/>
+  <text class="h" x="598" y="389">4. Cocotb RTL &amp; Post-PnR GLS</text>
+  <text class="m" x="810" y="389" fill="#246147" font-weight="700">42/42 RTL · 42/42 GLS PASS</text>
+
+  <rect class="pill" x="586" y="408" width="488" height="34" rx="2"/>
+  <text class="h" x="598" y="429">5. External DPLL Clock Drift</text>
+  <text class="m" x="810" y="429" fill="#246147" font-weight="700">±1.5% USB · ±1.2% CAN · +1k ppm Eth</text>
+
+  <rect class="pill" x="586" y="448" width="488" height="34" rx="2"/>
+  <text class="h" x="598" y="469">6. Mutation &amp; Lockstep Fuzz</text>
+  <text class="m" x="810" y="469" fill="#246147" font-weight="700">26/26 (100%) · 237,500 cyc / 0 diff</text>
+
+  <rect class="pill" x="586" y="488" width="488" height="34" rx="2"/>
+  <text class="h" x="598" y="509">7. Independent sigrok-cli</text>
+  <text class="m" x="810" y="509" fill="#246147" font-weight="700">16/16 PASS (13 decoder stacks)</text>
 </svg>
