@@ -6,7 +6,17 @@ SIM ?= icarus
 FST ?= -fst # Use more efficient FST format
 TOPLEVEL_LANG ?= verilog
 SRC_DIR ?= $(CURDIR)/../src
-PROJECT_SOURCES = sync_fifo.v wire_codec.v pin_trace.v ma_engine.v project.v
+PROJECT_SOURCES = sram_bb.v sync_fifo.v wire_codec.v pin_trace.v sram_vault.v ma_engine.v project.v
+
+# Behavioral models of the IHP SRAM macros (needed for BOTH RTL and Gate-Level sim).
+# -DSIM also skips the blackbox declarations in src/sram_bb.v.
+SRAM_MODEL = \
+	$(CURDIR)/sram_model/RM_IHPSG13_1P_1024x16_c2_bm_bist.v \
+	$(CURDIR)/sram_model/RM_IHPSG13_1P_512x16_c2_bm_bist.v \
+	$(CURDIR)/sram_model/RM_IHPSG13_1P_core_behavioral_bm_bist.v
+
+VERILOG_SOURCES += $(SRAM_MODEL)
+COMPILE_ARGS    += -DFUNCTIONAL -DSIM
 
 ifneq ($(GATES),yes)
 
@@ -19,8 +29,6 @@ else
 # Gate level simulation:
 SIM_BUILD                               ?= sim_build/gl
 COMPILE_ARGS    += -DGL_TEST
-COMPILE_ARGS    += -DFUNCTIONAL
-COMPILE_ARGS    += -DSIM
 # Cell models for the PDK in $(PDK) (ihp-sg13cmos5l or ihp-sg13g2), e.g. sg13cmos5l_stdcell.v
 PDK ?= ihp-sg13cmos5l
 PDK_CELL_PREFIX = $(patsubst ihp-%,%,$(PDK))
@@ -43,7 +51,7 @@ VERILOG_SOURCES += $(CURDIR)/tb.v
 TOPLEVEL = tb
 
 # List test modules to run, separated by commas and without the .py suffix:
-COCOTB_TEST_MODULES ?= test,test_rulewire,test_partial_reconfig
+COCOTB_TEST_MODULES ?= test,test_rulewire,test_partial_reconfig,test_v3_sram
 
 # include cocotb's make rules to take care of the simulator setup
 include $(shell cocotb-config --makefiles)/Makefile.sim

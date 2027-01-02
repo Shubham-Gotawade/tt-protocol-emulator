@@ -73,7 +73,7 @@ async def test_r1_ethernet_10baset_tx_rx_loopback_and_profiler(dut):
     status, _ = await base.host_spi_xfer(dut, cmd=0x00, tx_byte=0x00)
     assert (status >> 6) & 1, f"pin_trace profiler should be done, status=0x{status:02x}"
     prof_words = []
-    for _ in range(64):
+    for _ in range(512):
         _, lo = await base.host_spi_xfer(dut, cmd=0x04, tx_byte=0x00)
         _, hi = await base.host_spi_xfer(dut, cmd=0x04, tx_byte=0x00)
         prof_words.append(lo | (hi << 8))

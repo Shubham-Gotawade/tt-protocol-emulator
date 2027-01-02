@@ -136,6 +136,20 @@ module tt_um_shubham_gotawade_proto (
 
     wire full_cfg, e0_cfg, e1_cfg, e2_cfg, e3_cfg, wc0_cfg_en, wc1_cfg_en;
 
+    // On-chip 1024x16 SRAM Bitstream Vault DMA wires
+    wire        dma_active;
+    wire        dma_shift_en;
+    wire [2:0]  dma_target;
+    wire [15:0] dma_word;
+    wire        vault_busy;
+    wire        vault_dma_done;
+    wire [7:0]  vault_rd_byte;
+    wire [9:0]  vault_ptr_word;
+    wire        vault_ptr_hi;
+
+    wire        eff_cfg_en     = cfg_en || dma_active;
+    wire [2:0]  eff_cfg_target = dma_active ? dma_target : cfg_target;
+
     wire e0_sin  = (cfg_target == 3'd1) ? mosi_s2 :
                    (cfg_target == 3'd5) ? cfg_chain[4032] : cfg_chain[1008];
     wire e1_sin  = (cfg_target == 3'd2) ? mosi_s2 :
@@ -145,10 +159,27 @@ module tt_um_shubham_gotawade_proto (
     wire wc0_sin = (cfg_target == 3'd5) ? mosi_s2 : cfg_chain[4096];
     wire wc1_sin = (cfg_target == 3'd6) ? mosi_s2 : cfg_chain[4160];
 
+    wire [15:0] e0_dma_in  = (eff_cfg_target == 3'd1) ? dma_word :
+                             (eff_cfg_target == 3'd5) ? cfg_chain[4047:4032] : cfg_chain[1023:1008];
+    wire [15:0] e1_dma_in  = (eff_cfg_target == 3'd2) ? dma_word :
+                             (eff_cfg_target == 3'd6) ? cfg_chain[4111:4096] : cfg_chain[2031:2016];
+    wire [15:0] e2_dma_in  = (eff_cfg_target == 3'd3) ? dma_word : cfg_chain[3039:3024];
+    wire [15:0] e3_dma_in  = (eff_cfg_target == 3'd4) ? dma_word : cfg_chain[4047:4032];
+    wire [15:0] wc0_dma_in = (eff_cfg_target == 3'd5) ? dma_word : cfg_chain[4111:4096];
+    wire [15:0] wc1_dma_in = (eff_cfg_target == 3'd6) ? dma_word : cfg_chain[4175:4160];
+
     always @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin
             cfg_chain <= 4192'd0;
-        end else if (sclk_rise) begin
+        end else if (dma_shift_en) begin
+            if (e0_cfg)     cfg_chain[1007:0]    <= {e0_dma_in,  cfg_chain[1007:16]};
+            if (e1_cfg)     cfg_chain[2015:1008] <= {e1_dma_in,  cfg_chain[2015:1024]};
+            if (e2_cfg)     cfg_chain[3023:2016] <= {e2_dma_in,  cfg_chain[3023:2032]};
+            if (e3_cfg)     cfg_chain[4031:3024] <= {e3_dma_in,  cfg_chain[4031:3040]};
+            if (wc0_cfg_en) cfg_chain[4095:4032] <= {wc0_dma_in, cfg_chain[4095:4048]};
+            if (wc1_cfg_en) cfg_chain[4159:4096] <= {wc1_dma_in, cfg_chain[4159:4112]};
+            if (full_cfg)   cfg_chain[4191:4160] <= {dma_word,   cfg_chain[4191:4176]};
+        end else if (sclk_rise && !dma_active) begin
             if (e0_cfg)     cfg_chain[1007:0]    <= {e0_sin,  cfg_chain[1007:1]};
             if (e1_cfg)     cfg_chain[2015:1008] <= {e1_sin,  cfg_chain[2015:1009]};
             if (e2_cfg)     cfg_chain[3023:2016] <= {e2_sin,  cfg_chain[3023:2017]};
@@ -209,6 +240,14 @@ module tt_um_shubham_gotawade_proto (
     reg       trace_rearm_r;
     reg       trace_sw_trig_r;
     reg       oe_fault_clr_r;
+    reg       vault_dma_start_r;
+    reg [3:0] vault_dma_slot_r;
+    reg [2:0] vault_dma_tgt_r;
+    reg       vault_wr_en_r;
+    reg [7:0] vault_wr_byte_r;
+    reg       vault_addr_set_r;
+    reg [7:0] vault_addr_arg_r;
+    reg       vault_rd_pop_r;
 
     wire [7:0] status_byte = {
         oe_fault,
@@ -233,15 +272,27 @@ module tt_um_shubham_gotawade_proto (
             host_rx_pop_r   <= 1'b0;
             trace_rd_pop_r  <= 1'b0;
             trace_rearm_r   <= 1'b0;
-            trace_sw_trig_r <= 1'b0;
-            oe_fault_clr_r  <= 1'b0;
+            trace_sw_trig_r   <= 1'b0;
+            oe_fault_clr_r    <= 1'b0;
+            vault_dma_start_r <= 1'b0;
+            vault_dma_slot_r  <= 4'd0;
+            vault_dma_tgt_r   <= 3'd0;
+            vault_wr_en_r     <= 1'b0;
+            vault_wr_byte_r   <= 8'd0;
+            vault_addr_set_r  <= 1'b0;
+            vault_addr_arg_r  <= 8'd0;
+            vault_rd_pop_r    <= 1'b0;
         end else begin
-            host_tx_push_r  <= 1'b0;
-            host_rx_pop_r   <= 1'b0;
-            trace_rd_pop_r  <= 1'b0;
-            trace_rearm_r   <= 1'b0;
-            trace_sw_trig_r <= 1'b0;
-            oe_fault_clr_r  <= 1'b0;
+            host_tx_push_r    <= 1'b0;
+            host_rx_pop_r     <= 1'b0;
+            trace_rd_pop_r    <= 1'b0;
+            trace_rearm_r     <= 1'b0;
+            trace_sw_trig_r   <= 1'b0;
+            oe_fault_clr_r    <= 1'b0;
+            vault_dma_start_r <= 1'b0;
+            vault_wr_en_r     <= 1'b0;
+            vault_addr_set_r  <= 1'b0;
+            vault_rd_pop_r    <= 1'b0;
 
             if (cfg_en || !data_en) begin
                 host_bit_cnt <= 5'd0;
@@ -261,6 +312,16 @@ module tt_um_shubham_gotawade_proto (
                         end else if (host_cmd == 8'h09) begin
                             cfg_target <= ({host_mosi_sr[1:0], mosi_s2} == 3'd7)
                                           ? 3'd0 : {host_mosi_sr[1:0], mosi_s2};
+                        end else if (host_cmd == 8'h0A) begin
+                            vault_dma_start_r <= 1'b1;
+                            vault_dma_slot_r  <= host_mosi_sr[6:3];
+                            vault_dma_tgt_r   <= {host_mosi_sr[1:0], mosi_s2};
+                        end else if (host_cmd == 8'h0B) begin
+                            vault_wr_en_r     <= 1'b1;
+                            vault_wr_byte_r   <= {host_mosi_sr[6:0], mosi_s2};
+                        end else if (host_cmd == 8'h0C) begin
+                            vault_addr_set_r  <= 1'b1;
+                            vault_addr_arg_r  <= {host_mosi_sr[6:0], mosi_s2};
                         end
                         host_bit_cnt <= 5'd16;
                     end else if (host_bit_cnt < 5'd16) begin
@@ -284,6 +345,15 @@ module tt_um_shubham_gotawade_proto (
                             trace_sw_trig_r <= 1'b1;
                         end else if (host_cmd == 8'h09) begin
                             host_miso_sr <= {5'd0, cfg_target};
+                        end else if (host_cmd == 8'h0A) begin
+                            host_miso_sr <= {vault_busy, vault_dma_done, 3'd0, dma_target};
+                        end else if (host_cmd == 8'h0B) begin
+                            host_miso_sr <= {vault_busy, vault_ptr_hi, vault_ptr_word[5:0]};
+                        end else if (host_cmd == 8'h0C) begin
+                            host_miso_sr <= {vault_busy, 3'd0, vault_ptr_word[9:6]};
+                        end else if (host_cmd == 8'h0D) begin
+                            host_miso_sr   <= vault_rd_byte;
+                            vault_rd_pop_r <= 1'b1;
                         end else begin
                             host_miso_sr <= host_rx_dout;
                             if ((host_cmd[7:2] == 6'd0) && host_cmd[1]) begin
@@ -565,7 +635,7 @@ module tt_um_shubham_gotawade_proto (
 
     reconfig_guard u_reconfig_guard (
         .clk(clk), .rst_n(rst_n),
-        .cfg_en(cfg_en), .cfg_target(cfg_target),
+        .cfg_en(eff_cfg_en), .cfg_target(eff_cfg_target),
         .raw_uio_oe(raw_uio_oe), .pin_oe_mask(pin_oe_mask),
         .eng0_raw_out(eng0_raw_out), .eng1_raw_out(eng1_raw_out),
         .full_cfg(full_cfg),
@@ -616,6 +686,10 @@ module tt_um_shubham_gotawade_proto (
                           (auto_trig_oe && oe_violation) ||
                           (auto_trig_flag0 && e0_fset);
 
+    wire        trace_sram_men, trace_sram_wen, trace_sram_ren;
+    wire [8:0]  trace_sram_addr;
+    wire [15:0] trace_sram_din, trace_sram_dout;
+
     pin_trace u_pin_trace (
         .clk(clk), .rst_n(rst_n), .cfg_hold(full_cfg),
         .sample_in(trace_sample),
@@ -625,7 +699,91 @@ module tt_um_shubham_gotawade_proto (
         .rd_byte(trace_rd_byte),
         .trig_ts(trace_trig_ts),
         .done(trace_done),
-        .triggered(trace_triggered)
+        .triggered(trace_triggered),
+        .sram_men(trace_sram_men),
+        .sram_wen(trace_sram_wen),
+        .sram_ren(trace_sram_ren),
+        .sram_addr(trace_sram_addr),
+        .sram_din(trace_sram_din),
+        .sram_dout(trace_sram_dout)
+    );
+
+    // -------------------------------------------------------------------------
+    // 9. 1024x16 On-Chip Bitstream Vault + 1.05 us Sub-IFG DMA Engine
+    // -------------------------------------------------------------------------
+    wire        vault_sram_men, vault_sram_wen, vault_sram_ren;
+    wire [9:0]  vault_sram_addr;
+    wire [15:0] vault_sram_din, vault_sram_dout;
+
+    sram_vault u_vault (
+        .clk(clk), .rst_n(rst_n), .ext_cfg_en(cfg_en),
+        .cmd_dma_start(vault_dma_start_r),
+        .cmd_dma_slot(vault_dma_slot_r),
+        .cmd_dma_target(vault_dma_tgt_r),
+        .cmd_wr_en(vault_wr_en_r),
+        .cmd_wr_byte(vault_wr_byte_r),
+        .cmd_addr_set(vault_addr_set_r),
+        .cmd_addr_arg(vault_addr_arg_r),
+        .cmd_rd_pop(vault_rd_pop_r),
+        .dma_active(dma_active),
+        .dma_shift_en(dma_shift_en),
+        .dma_target(dma_target),
+        .dma_word(dma_word),
+        .vault_busy(vault_busy),
+        .dma_done_sticky(vault_dma_done),
+        .rd_byte(vault_rd_byte),
+        .ptr_word(vault_ptr_word),
+        .ptr_hi(vault_ptr_hi),
+        .sram_men(vault_sram_men),
+        .sram_wen(vault_sram_wen),
+        .sram_ren(vault_sram_ren),
+        .sram_addr(vault_sram_addr),
+        .sram_din(vault_sram_din),
+        .sram_dout(vault_sram_dout)
+    );
+
+    // -------------------------------------------------------------------------
+    // 10. Hardened IHP SG13CMOS5L SRAM Macros (Right-Hand Bay, Stacked X=1442.08)
+    //     A_DLY MUST be tied to 1'b1; BIST pins tied low.
+    // -------------------------------------------------------------------------
+    RM_IHPSG13_1P_1024x16_c2_bm_bist u_sram_vault (
+        .A_CLK(clk),
+        .A_MEN(vault_sram_men),
+        .A_WEN(vault_sram_wen),
+        .A_REN(vault_sram_ren),
+        .A_ADDR(vault_sram_addr),
+        .A_DIN(vault_sram_din),
+        .A_DLY(1'b1),
+        .A_DOUT(vault_sram_dout),
+        .A_BM(16'hFFFF),
+        .A_BIST_CLK(1'b0),
+        .A_BIST_EN(1'b0),
+        .A_BIST_MEN(1'b0),
+        .A_BIST_WEN(1'b0),
+        .A_BIST_REN(1'b0),
+        .A_BIST_ADDR(10'd0),
+        .A_BIST_DIN(16'd0),
+        .A_BIST_BM(16'd0)
+    );
+
+    RM_IHPSG13_1P_512x16_c2_bm_bist u_sram_trace (
+        .A_CLK(clk),
+        .A_MEN(trace_sram_men),
+        .A_WEN(trace_sram_wen),
+        .A_REN(trace_sram_ren),
+        .A_ADDR(trace_sram_addr),
+        .A_DIN(trace_sram_din),
+        .A_DLY(1'b1),
+        .A_DOUT(trace_sram_dout),
+        .A_BM(16'hFFFF),
+        .A_BIST_CLK(1'b0),
+        .A_BIST_EN(1'b0),
+        .A_BIST_MEN(1'b0),
+        .A_BIST_WEN(1'b0),
+        .A_BIST_REN(1'b0),
+        .A_BIST_ADDR(9'd0),
+        .A_BIST_DIN(16'd0),
+        .A_BIST_BM(16'd0)
     );
 
     wire _unused = &{

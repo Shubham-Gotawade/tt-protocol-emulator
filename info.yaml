@@ -3,7 +3,7 @@ project:
   title:        "Rulewire: 60 MHz Match-Action Protocol ASIC"
   author:       "Shubham Gotawade"
   discord:      ""
-  description:  "PC-less 64-rule/cycle parallel match-action wire fabric with HW DPLL, 1-cycle byte matcher, NCO, and Live Rule Profiler (IHP 130nm CMOS5L)"
+  description:  "PC-less 64-rule/cycle parallel match-action wire fabric with 2 KB SRAM Bitstream Vault (1.05 us DMA hot-swap), 512x16 SRAM Logic Analyzer, HW DPLL, and NCO (IHP 130nm CMOS5L)"
   language:     "Verilog"
   clock_hz:     60000000
 
@@ -11,9 +11,11 @@ project:
   top_module:  "tt_um_shubham_gotawade_proto"
 
   source_files:
+    - "sram_bb.v"
     - "sync_fifo.v"
     - "wire_codec.v"
     - "pin_trace.v"
+    - "sram_vault.v"
     - "ma_engine.v"
     - "project.v"
 

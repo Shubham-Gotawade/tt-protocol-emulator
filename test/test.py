@@ -442,14 +442,14 @@ async def test_9_ethernet_10baset_tx_and_pin_trace(dut):
     assert trig_ts > 0, "Expected non-zero trigger timestamp"
 
     trace_words = []
-    for _ in range(64):
+    for _ in range(512):
         _, lo = await host_spi_xfer(dut, cmd=0x04)
         _, hi = await host_spi_xfer(dut, cmd=0x04)
         trace_words.append((hi << 8) | lo)
-    # Pre-trigger samples should show TP_IDL (uo[2]=1 -> bit 4 of trace word), post-trigger shows active TX (bit 4=0)
-    pre_idle = sum(1 for w in trace_words[:20] if ((w >> 4) & 1) == 1)
-    post_act = sum(1 for w in trace_words[35:] if ((w >> 4) & 1) == 0)
-    assert pre_idle >= 15 and post_act >= 20, f"Pin-trace pre/post mismatch: pre_idle={pre_idle}, post_act={post_act}"
+    # 512x16 SRAM trace: trigger is at index 256; pre-trigger [220:255] shows TP_IDL (bit 4=1), post [260:320] active TX (bit 4=0)
+    pre_idle = sum(1 for w in trace_words[220:255] if ((w >> 4) & 1) == 1)
+    post_act = sum(1 for w in trace_words[260:320] if ((w >> 4) & 1) == 0)
+    assert pre_idle >= 25 and post_act >= 40, f"Pin-trace pre/post mismatch: pre_idle={pre_idle}, post_act={post_act}"
     dut._log.info(
         f"PASS test_9_ethernet_10baset_tx_and_pin_trace: 10.000 Mbps byte=0x{got_byte:02x}, "
         f"CRC-32=0x{got_fcs:08x}, trace_ts={trig_ts}, pre_idle={pre_idle}, post_act={post_act}"

@@ -23,14 +23,14 @@ def detect_smt_engine() -> str:
     raise RuntimeError("No SMT/BTOR solver found")
 
 
-def run_task(name: str, mode: str, depth: int, top: str, src_files: list[str], engine: str, timeout_s: int = 120):
+def run_task(name: str, mode: str, depth: int, top: str, src_files: list[str], engine: str, timeout_s: int = 120, chparam: str = ""):
     file_names = " ".join(Path(f).name for f in src_files)
     file_paths = "\n".join(str(REPO / f) for f in src_files)
     depth_line = "" if engine == "abc pdr" else f"depth {depth}\n"
     sby_text = (
         f"[options]\nmode {mode}\n{depth_line}\n"
         f"[engines]\n{engine}\n\n"
-        f"[script]\nread -formal {file_names}\nprep -top {top}\n\n"
+        f"[script]\nread -formal {file_names}\n{chparam + chr(10) if chparam else ''}prep -top {top}\n\n"
         f"[files]\n{file_paths}\n"
     )
     tag = f"PROVE ({engine})" if mode == "prove" else f"{mode.upper()} (d={depth})"
@@ -72,9 +72,11 @@ def main():
         ("wire_codec",       "prove", 10, "fv_wire_codec",       ["src/wire_codec.v", "formal/fv_wire_codec.v"],       smt),
         ("wire_codec",       "cover", 14, "fv_wire_codec",       ["src/wire_codec.v", "formal/fv_wire_codec.v"],       smt),
         ("pin_trace",        "prove",  8, "fv_pin_trace",        ["src/pin_trace.v",  "formal/fv_pin_trace.v"],        "abc pdr"),
-        ("pin_trace",        "cover", 36, "fv_pin_trace",        ["src/pin_trace.v",  "formal/fv_pin_trace.v"],        smt),
-        ("partial_reconfig", "prove", 10, "fv_partial_reconfig", ["src/project.v",    "formal/fv_partial_reconfig.v"], smt),
-        ("partial_reconfig", "cover", 12, "fv_partial_reconfig", ["src/project.v",    "formal/fv_partial_reconfig.v"], smt),
+        ("pin_trace",        "cover", 22, "fv_pin_trace",        ["src/pin_trace.v",  "formal/fv_pin_trace.v"],        smt, 120, "chparam -set POST_CNT_INIT 14 fv_pin_trace"),
+        ("sram_vault",       "prove",  8, "fv_sram_vault",       ["src/sram_vault.v", "formal/fv_sram_vault.v"],       "abc pdr"),
+        ("sram_vault",       "cover", 72, "fv_sram_vault",       ["src/sram_vault.v", "formal/fv_sram_vault.v"],       smt),
+        ("partial_reconfig", "prove", 10, "fv_partial_reconfig", ["src/sram_bb.v", "src/project.v", "formal/fv_partial_reconfig.v"], smt),
+        ("partial_reconfig", "cover", 12, "fv_partial_reconfig", ["src/sram_bb.v", "src/project.v", "formal/fv_partial_reconfig.v"], smt),
     ]
     ok = True
     for t in tasks:
